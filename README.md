@@ -48,6 +48,7 @@ Weapons, armour, items, spells, talents and monsters are not included. Game mast
 - Class resources: bard rhythm, alchemist cards, Enhancer techniques and others.
 - Monsters with several sections, area and line abilities.
 - Character creation wizard, rest, growth, loot and a simple shop.
+- Optional Standard Combat horizontal position tracker (toggled by the GM in the Combat Tracker).
 
 ## Installation
 
@@ -70,6 +71,7 @@ The system is free. If you want to support the author, you can do it on [Boosty]
 - Original system: [Jean.N](https://github.com/jeannjeann) and the sw25-fvtt contributors (kuouvadis, HikariNoTsurugi, keyslock, Airamhh, Ryotai, CC8788).
 - Based on the Boilerplate system template.
 - Icons: MingCute Icon (https://www.mingcute.com/), Apache License 2.0. © 2025 MingCute Design.
+- Standard Combat position tracker: NotAMonkeys (*Sword World Standard Combat*, integrated with author's permission).
 
 ## Bugs
 

@@ -220,7 +220,9 @@ async function castSpellInner(actor, item, opts = {}) {
   }
   // 1. cost: MP for spells; songs/alchemy pass their own payer (rhythm, cards)
   let payLine = "";
-  const cost = opts.pay ? 0 : Number(item.system.mpcost) || 0;
+  const targetsFeat = (sm?.names ?? []).some((n) => /metamagic\/targets|магия\/цели|метамагия\/цели|魔法拡大\/数/i.test(n));
+  const targetMult = targetsFeat && targets.length > 1 ? targets.length : 1;
+  const cost = opts.pay ? 0 : (Number(item.system.mpcost) || 0) * targetMult;
   let ownMp = cost;   // the part paid from the caster's own MP
   const mpBefore = Number(actor.system.mp?.value) || 0;
   if (opts.pay) {
@@ -229,7 +231,7 @@ async function castSpellInner(actor, item, opts = {}) {
     payLine = paid || "";
   } else {
     // a mako stone may pay part of the cost
-    const split = await makoSplit(actor, cost, item.name);
+    const split = await makoSplit(actor, cost, targetMult > 1 ? `${item.name} ×${targetMult}` : item.name);
     if (!split) return null;
     if (split.mp > mpBefore) {
       const other = cost - split.mp;
@@ -745,7 +747,7 @@ export async function castMonsterAbility(actor, item) {
  *  [ru.12.1] «School spells»: a caster knows every spell of their school up to their class level.
  *  One dialog adds them from the compendiums (and the world), the ones already on the sheet are skipped.
  * ------------------------------------------------------------------ */
-const SCHOOL_OF = { sorcerer: "sorcerer", conjurer: "conjurer", priest: "priest", magitech: "magitech", fairytamer: "fairy", druid: "druid", daemonruler: "daemon" };
+const SCHOOL_OF = { sorcerer: "sorcerer", conjurer: "conjurer", priest: "priest", magitech: "magitech", fairytamer: "fairy", druid: "druid", daemonruler: "daemon", abyssgazer: "abyssal" };
 const FAIRY_PROPS = ["fairyearth", "fairyice", "fairyfire", "fairywind", "fairylight", "fairydark"];
 
 /** {type: level} of the spell schools the actor can use (Wizard = the lower of Sorcerer and Conjurer). */

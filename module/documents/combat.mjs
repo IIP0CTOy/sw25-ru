@@ -1,6 +1,7 @@
 import { effectInitPC, effectMKnowPC } from "../sw25.mjs";
 import { isClass, classLevel } from "../helpers/names.mjs";
 import { L2 } from "../helpers/monstergen-i18n.mjs";
+import { renderStandardCombatBar } from "../helpers/standard-combat.mjs";
 
 /**
  * [Round 71] Side initiative.
@@ -208,7 +209,10 @@ export function registerSideInitiativeUI() {
   Hooks.on("renderCombatTracker", (app, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     const combat = app.viewed ?? game.combat;
-    if (root) sideBar(root, combat);
+    if (root) {
+      sideBar(root, combat);
+      renderStandardCombatBar(root);
+    }
     if (!root || !combat || !game.user.isGM || !game.settings.get("sw25", "sideInitiative")) return;
     const pf = combat.flags?.sw25?.partyFirst;
     for (const li of root.querySelectorAll("[data-combatant-id]")) {

@@ -17,29 +17,56 @@ import { GUIDE, GUIDE_TITLE } from "./guide.mjs";
 import { GUIDE_JA, GUIDE_TITLE_JA } from "./guide-ja.mjs";
 
 const KINDS = {
-  classes: { name: "sw25-classes", label: ["Классы", "Classes", "技能"], legacy: "ru-classes" },
-  checks: { name: "sw25-checks", label: ["Проверки умений", "Skill checks", "判定"], legacy: "ru-checks" },
-  races: { name: "sw25-races", label: ["Расовые способности", "Racial abilities", "種族特徴"], legacy: "ru-races" },
-  techniques: { name: "sw25-techniques", label: ["Техники Усилителя", "Enhancer techniques", "練技"], legacy: "ru-enhancearts" },
+  classes: { name: "sw25-classes", label: ["Классы", "Classes", "技能"], legacy: "ru-classes", en: "classes" },
+  checks: { name: "sw25-checks", label: ["Проверки умений", "Skill checks", "判定"], legacy: "ru-checks", en: null },
+  races: { name: "sw25-races", label: ["Расовые способности", "Racial abilities", "種族特徴"], legacy: "ru-races", en: "races" },
+  techniques: { name: "sw25-techniques", label: ["Техники Усилителя", "Enhancer techniques", "練技"], legacy: "ru-enhancearts", en: "techniques" },
   // the next three are filled only from module data (catalog.mjs extraData); the system has no such data
-  golemparts: { name: "sw25-golem-parts", label: ["Улучшения големов", "Golem Enhancing Items", "ゴーレム強化パーツ"], legacy: null },
-  gear: { name: "sw25-gear", label: ["Снаряжение", "Gear", "装備品"], legacy: null },
-  abyss: { name: "sw25-abyss", label: ["Улучшения и Бездна", "Upgrades and Abyss", "強化とアビス"], legacy: null },
+  golemparts: { name: "sw25-golem-parts", label: ["Улучшения големов", "Golem Enhancing Items", "ゴーレム強化パーツ"], legacy: null, en: null },
+  gear: { name: "sw25-gear", label: ["Снаряжение", "Gear", "装備品"], legacy: null, en: null },
+  abyss: { name: "sw25-abyss", label: ["Улучшения и Бездна", "Upgrades and Abyss", "強化とアビス"], legacy: null, en: null },
 };
 const FOLDER = "SW25 — Starter";
 const hasContent = (p) => !!p && (p.index?.size ?? 0) > 0;
+const packLangOf = (pack, k) => {
+  const lab = String(pack?.metadata?.label ?? "").replace(/^SW25:\s*/, "");
+  const i = k?.label?.indexOf(lab) ?? -1;
+  return i >= 0 ? ["ru", "en", "ja"][i] : null;
+};
+const sysPack = (k) => {
+  if (!k?.legacy) return null;
+  const p = game.packs.get(`${game.system.id}.${k.legacy}`);
+  if (hasContent(p)) return p;
+  return game.packs.find((x) => x.documentName === "Item" && x.metadata?.name === k.legacy && hasContent(x)) ?? p ?? null;
+};
 
 /**
  * The compendium to read `kind` from ("classes" | "checks" | "races" | "techniques"):
- * a full content pack of the system when there is one, else the starter pack of the world.
+ * matches client language first (active EN module or matching-language world starter pack
+ * for non-Russian clients; RU system/module pack for Russian), falling back safely.
  */
 export function starterPack(kind) {
   const k = KINDS[kind];
   if (!k) return null;
-  const sys = k.legacy ? game.packs.get(`${game.system.id}.${k.legacy}`) : null;
-  // SW25_STARTER_ONLY: test switch — behave like an install without content packs
-  if (hasContent(sys) && !globalThis.SW25_STARTER_ONLY) return sys;
-  return game.packs.get(`world.${k.name}`) ?? sys ?? null;
+  const L = uiLang();
+  const sys = sysPack(k);
+  const world = game.packs.get(`world.${k.name}`) ?? null;
+  if (L === "ru") {
+    if (hasContent(sys) && !globalThis.SW25_STARTER_ONLY) return sys;
+    return world ?? sys ?? null;
+  }
+  if (L === "ja" && hasContent(world) && packLangOf(world, k) === "ja") return world;
+  const enMod = k.en && !globalThis.SW25_STARTER_ONLY
+    ? game.packs.find((x) =>
+        x.documentName === "Item" &&
+        x.metadata?.packageType === "module" &&
+        x.metadata?.name === k.en &&
+        hasContent(x)
+      )
+    : null;
+  if (hasContent(enMod)) return enMod;
+  if (hasContent(world) && packLangOf(world, k) !== "ru") return world;
+  return (hasContent(world) ? world : null) ?? sys ?? world ?? null;
 }
 /** True when every kind already has a compendium with something in it. */
 export const starterReady = () => Object.keys(KINDS).filter((k) => KINDS[k].legacy).every((k) => hasContent(starterPack(k)));
@@ -184,13 +211,12 @@ async function askAndBuild() {
  *  packs of the world are simply rebuilt (in the language they were built in). Kinds that come from
  *  the system's own content packs (a world like klaud) are left alone. No partial merging.
  * ------------------------------------------------------------------ */
-const sysPackHas = (kind) => { const k = KINDS[kind]; return !!k.legacy && hasContent(game.packs.get(`${game.system.id}.${k.legacy}`)) && !globalThis.SW25_STARTER_ONLY; };
+const sysPackHas = (kind) => hasContent(sysPack(KINDS[kind])) && !globalThis.SW25_STARTER_ONLY;
 /** Language the starter packs of this world were built in (from their labels). */
 function packLanguage() {
   for (const k of Object.values(KINDS)) {
-    const lab = String(game.packs.get(`world.${k.name}`)?.metadata?.label ?? "").replace(/^SW25:\s*/, "");
-    const i = k.label.indexOf(lab);
-    if (i >= 0) return ["ru", "en", "ja"][i];
+    const lang = packLangOf(game.packs.get(`world.${k.name}`), k);
+    if (lang) return lang;
   }
   return uiLang();
 }

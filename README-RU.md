@@ -52,6 +52,8 @@ https://github.com/IIP0CTOy/sw25-ru/releases/latest/download/system.json
 
 Чтобы всадник и транспорт двигались одним токеном, можно поставить модуль [Rideable](https://foundryvtt.com/packages/rideable).
 
+В систему встроен опциональный трекер позиций **Standard Combat** (включается и выключается мастером в трекере боя).
+
 ## Поддержка
 
 Система бесплатная. Если хотите поддержать автора — [Boosty](https://boosty.to/iipoctoy_foundry_vvt). Спасибо!
@@ -59,6 +61,10 @@ https://github.com/IIP0CTOy/sw25-ru/releases/latest/download/system.json
 ## Ошибки
 
 Откройте [issue](https://github.com/IIP0CTOy/sw25-ru/issues): версия Foundry, язык клиента, шаги и ошибки консоли (F12). Текст из книг, пожалуйста, не вставляйте.
+
+## Благодарности
+
+- Трекер позиций Standard Combat: NotAMonkeys (модуль *Sword World Standard Combat*, интегрирован с разрешения автора).
 
 ## Лицензия
 

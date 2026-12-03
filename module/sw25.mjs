@@ -51,6 +51,7 @@ import { registerChargen } from "./helpers/chargen.mjs";
 import { periodicEffectDamage, bindBullet } from "./helpers/spellcast.mjs";
 import { registerSocketHandler } from "./helpers/socket.mjs";
 import { registerItemPiles } from "./helpers/itempiles.mjs";
+import { registerStandardCombat } from "./helpers/standard-combat.mjs";
 
 // Export variable.
 export const rpt = {};
@@ -614,6 +615,7 @@ Hooks.once("setup", () => {
   registerStarter(); // [Round 95] starter compendiums (classes, checks, racial abilities, techniques)
   registerEquipRequirement(); // minimum Strength to equip, GM may override
   registerCardButton(); // [Round 87] «+» in the material card table
+  registerStandardCombat(); // Standard Combat position tracker (GM toggle in Combat Tracker)
   readSystemSettings();
 });
 
@@ -1003,12 +1005,14 @@ async function _syncEquipEffects(item) {
 // non-transfer template effects).
 Hooks.on("createItem", (item, options, userId) => {
   if (userId !== game.user.id) return;
+  if (!["weapon", "armor", "accessory"].includes(item.type)) return;
   if (!("equip" in (item.system ?? {}))) return;
   syncEquipEffects(item, item.system.equip === true);
 });
 
 Hooks.on("updateItem", (item, changes, options, userId) => {
   if (userId !== game.user.id) return;
+  if (!["weapon", "armor", "accessory"].includes(item.type)) return;
   if (!foundry.utils.hasProperty(changes, "system.equip")) return;
   syncEquipEffects(item, foundry.utils.getProperty(changes, "system.equip") === true);
 });

@@ -29,6 +29,7 @@ export const CLASS = {
   fairytamer: ["Укротитель фей", "Fairy Tamer", "Fairytamer", "フェアリーテイマー"],
   druid: ["Друид", "Druid", "ドルイド"],
   daemonruler: ["Демонолог", "Demon Ruler", "Daemon Ruler", "デーモンルーラー"],
+  abyssgazer: ["Абиссгейзер", "Бездновидец", "Мистик Бездны", "Abyss Gazer", "アビスゲイザー"],
   scout: ["Разведчик", "Scout", "スカウト"],
   ranger: ["Рейнджер", "Ranger", "レンジャー"],
   sage: ["Мудрец", "Sage", "セージ"],

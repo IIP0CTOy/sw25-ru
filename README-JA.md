@@ -48,6 +48,7 @@ Jean.N さんと協力者の皆さんによる [sw25-fvtt](https://github.com/je
 - 技能ごとのリソース：バードの楽素、アルケミストのカード、エンハンサーの練技など。
 - 複数部位の魔物、範囲・射線の能力。
 - キャラクター作成ウィザード、休息、成長、戦利品、簡単なショップ、セッション終了時の報酬。
+- オプションのスタンダード戦闘用ポジション・トラッカー（GMがコンバットトラッカーから切り替え可能）。
 
 ## インストール
 
@@ -74,6 +75,7 @@ https://github.com/IIP0CTOy/sw25-ru/releases/latest/download/system.json
 - 元のシステム：[Jean.N](https://github.com/jeannjeann) さんと sw25-fvtt の協力者の皆さん（kuouvadis、HikariNoTsurugi、keyslock、Airamhh、Ryotai、CC8788）。
 - Boilerplate システムテンプレートをもとにしています。
 - アイコン：MingCute Icon（https://www.mingcute.com/）、Apache License 2.0。© 2025 MingCute Design.
+- スタンダード戦闘トラッカー：NotAMonkeys（*Sword World Standard Combat*、作者の許可を得て統合）。
 
 ## 不具合報告
 

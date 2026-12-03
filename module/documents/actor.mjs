@@ -191,7 +191,7 @@ export class SW25Actor extends Actor {
       const own = (key) => skills.find((i) => isClass(i.name, key))?.name;
       const unset = (v) => !v || v === "-";
       // class keys (names.mjs): the actor's own item name is used, whatever its language
-      const MAGIC = { scskill: "sorcerer", cnskill: "conjurer", prskill: "priest", mtskill: "magitech", frskill: "fairytamer", drskill: "druid", dmskill: "daemonruler" };
+      const MAGIC = { scskill: "sorcerer", cnskill: "conjurer", prskill: "priest", mtskill: "magitech", frskill: "fairytamer", drskill: "druid", dmskill: "daemonruler", abskill: "abyssgazer" };
       for (const [k, key] of Object.entries(MAGIC)) { const n = own(key); if (unset(systemData[k]) && n) systemData[k] = n; }
       // [ru.11.1] a safety net for a forgotten pick: the picked class only when it can make
       // the check, else the highest class that can; none = standard value 0

@@ -108,14 +108,14 @@ function songTargets(actor, fx) {
   const disp = bard?.document.disposition ?? 1;
   const hostile = (t) => disp !== 0 && t.document.disposition === -disp;
   const side = (t) => (fx.side === "foe" ? hostile(t) : !hostile(t));
-  let list = Array.from(game.user.targets);
+  let list = Array.from(game.user.targets).filter(side);
   if (!list.length && bard && canvas?.ready) {
     const d = canvas.dimensions;
     const maxPx = (SONG_RANGE_M / d.distance) * d.size;
     list = canvas.tokens.placeables.filter((t) => t.actor && !t.document.hidden &&
-      Math.hypot(t.center.x - bard.center.x, t.center.y - bard.center.y) <= maxPx);
+      Math.hypot(t.center.x - bard.center.x, t.center.y - bard.center.y) <= maxPx).filter(side);
   }
-  return list.filter(side);
+  return list;
 }
 function setTargets(tokens) {
   const ids = new Set(tokens.map((t) => t.id));

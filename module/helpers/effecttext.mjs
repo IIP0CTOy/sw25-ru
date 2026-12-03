@@ -139,7 +139,7 @@ export function buildEffectData(name, type, rows, { rounds = null, transfer = GE
   if (!rows.length) return null;
   const fx = {
     name: `${name}: ${transfer ? L2("бонус экипировки", "equipment bonus") : L2("эффект", "effect")}`,
-    img: transfer ? "icons/svg/ring.svg" : Number(rows[0].value) < 0 ? "icons/svg/downgrade.svg" : "icons/svg/upgrade.svg",
+    img: transfer ? "icons/svg/aura.svg" : Number(rows[0].value) < 0 ? "icons/svg/downgrade.svg" : "icons/svg/upgrade.svg",
     transfer, disabled: transfer ? !equip : false,
     flags: { sw25: { fromText: true } },
     // a stat may drive several keys (resistance to an element: magical and physical damage of that element)

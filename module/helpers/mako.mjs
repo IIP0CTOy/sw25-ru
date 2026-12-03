@@ -80,10 +80,11 @@ export async function makoSplit(actor, cost, label = "") {
         if (stones.length) {
           const s = actor.items.get(r.id), known = ptsOf(s) > 0;
           root.querySelector(".mk-pts").style.display = known ? "none" : "";
+          const ptsEmpty = !known && String(q(root, "pts")?.value ?? "").trim() === "";
           const left = known ? leftOf(s) : r.pts;
-          const max = Math.min(cost, left);
+          const max = ptsEmpty ? cost : Math.min(cost, left);
           q(root, "x").max = String(max);
-          if (r.x > max) q(root, "x").value = String(max);
+          if (!ptsEmpty && r.x > max) q(root, "x").value = String(max);
           x = Math.min(r.x, max);
           const after = left - x === 0 ? L2("0 (разобьётся)", "0 (breaks)") : String(left - x);
           parts.push(L2(`Камень: ${left} → ${after}.`, `Stone: ${left} → ${after}.`));

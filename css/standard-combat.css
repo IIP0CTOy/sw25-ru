@@ -1,0 +1,526 @@
+/* =====================================================
+   SWORD WORLD STANDARD COMBAT
+   FUTURISTIC RPG HUD - ROUNDED, THEME-AWARE EDITION
+   ===================================================== */
+
+#swsc-position-tracker {
+    --swsc-bg: rgba(25, 26, 29, 0.97);
+    --swsc-border: #414348;
+    --swsc-text: #dedede;
+    --swsc-muted: #999da4;
+    --swsc-title: #e4d3ad;
+    --swsc-ally: #9dbbd4;
+    --swsc-enemy: #d49a91;
+    --swsc-skirmish: #96564e;
+    --swsc-gold: #c6a96b;
+    --swsc-font-family: "Signika";
+    --swsc-font-size: 12px;
+    --swsc-title-size: 13px;
+
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    transform-origin: center top;
+    z-index: 60;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: fit-content;
+    max-width: calc(100vw - 30px);
+    max-height: 290px;
+    overflow: hidden;
+    padding: 14px 16px 12px;
+    color: var(--swsc-text);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--swsc-bg) 82%, var(--swsc-border) 18%),
+        var(--swsc-bg) 58%,
+        color-mix(in srgb, var(--swsc-bg) 90%, var(--swsc-gold) 10%)
+    );
+    border: 1px solid var(--swsc-border);
+    border-radius: 15px;
+    outline: 1px solid color-mix(in srgb, var(--swsc-border) 22%, transparent);
+    outline-offset: 3px;
+    box-shadow:
+        0 0 12px color-mix(in srgb, var(--swsc-gold) 30%, transparent),
+        0 0 30px color-mix(in srgb, var(--swsc-border) 13%, transparent),
+        inset 0 0 25px color-mix(in srgb, var(--swsc-gold) 7%, transparent);
+    font-family: var(--swsc-font-family), Arial, sans-serif;
+    font-size: var(--swsc-font-size);
+    backdrop-filter: blur(12px);
+}
+
+#swsc-position-tracker::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+    background:
+        linear-gradient(90deg, transparent 49.8%, color-mix(in srgb, var(--swsc-gold) 5%, transparent) 50%, transparent 50.2%),
+        repeating-linear-gradient(0deg, transparent, transparent 23px, color-mix(in srgb, var(--swsc-border) 5%, transparent) 24px);
+    opacity: 0.8;
+}
+
+#swsc-position-tracker::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 22px;
+    width: 65px;
+    height: 3px;
+    background: var(--swsc-gold);
+    border-radius: 0 0 5px 5px;
+    box-shadow: 0 0 9px var(--swsc-gold);
+    pointer-events: none;
+}
+
+.swsc-header, .swsc-ruler-scroll, .swsc-footer {
+    position: relative;
+    z-index: 1;
+}
+
+/* HEADER */
+
+.swsc-header {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 34px;
+    flex-shrink: 0;
+    margin-bottom: 9px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--swsc-gold) 35%, transparent);
+    cursor: grab;
+    user-select: none;
+}
+
+.swsc-header-left {
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.swsc-title {
+    justify-self: center;
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--swsc-title);
+    font-size: var(--swsc-title-size);
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-align: center;
+    text-shadow:
+        0 0 5px color-mix(in srgb, var(--swsc-gold) 75%, transparent),
+        0 0 14px color-mix(in srgb, var(--swsc-gold) 35%, transparent);
+    pointer-events: none;
+}
+
+.swsc-config-button {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    color: var(--swsc-title);
+    background: linear-gradient(110deg, color-mix(in srgb, var(--swsc-border) 35%, var(--swsc-bg)), var(--swsc-bg));
+    border: 1px solid color-mix(in srgb, var(--swsc-gold) 65%, transparent);
+    border-radius: 9px;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: inset 0 0 8px color-mix(in srgb, var(--swsc-gold) 8%, transparent), 0 0 7px color-mix(in srgb, var(--swsc-gold) 8%, transparent);
+    transition: all 0.2s ease;
+}
+
+.swsc-scale-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.swsc-scale-button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    line-height: 1;
+    color: var(--swsc-title);
+    background: color-mix(in srgb, var(--swsc-border) 28%, var(--swsc-bg));
+    border: 1px solid color-mix(in srgb, var(--swsc-gold) 45%, transparent);
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.swsc-scale-button:hover {
+    color: var(--swsc-text);
+    border-color: var(--swsc-gold);
+    background: color-mix(in srgb, var(--swsc-border) 45%, var(--swsc-bg));
+}
+
+.swsc-config-button:hover {
+    color: var(--swsc-text);
+    background: color-mix(in srgb, var(--swsc-border) 35%, var(--swsc-bg));
+    border-color: var(--swsc-gold);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--swsc-gold) 55%, transparent), inset 0 0 12px color-mix(in srgb, var(--swsc-gold) 12%, transparent);
+    transform: translateY(-1px);
+}
+
+.swsc-status {
+    justify-self: end;
+    flex-shrink: 0;
+    padding: 6px 12px;
+    color: var(--swsc-muted);
+    background: color-mix(in srgb, var(--swsc-bg) 88%, var(--swsc-border) 12%);
+    border: 1px solid color-mix(in srgb, var(--swsc-gold) 40%, transparent);
+    border-radius: 20px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.swsc-status.swsc-skirmish {
+    color: var(--swsc-enemy);
+    background: color-mix(in srgb, var(--swsc-skirmish) 28%, var(--swsc-bg));
+    border-color: var(--swsc-enemy);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--swsc-enemy) 35%, transparent);
+}
+
+/* BATTLEFIELD GRID */
+
+.swsc-ruler-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+}
+
+.swsc-ruler {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: max-content;
+    min-width: 100%;
+    padding-top: 29px;
+    padding-bottom: 6px;
+}
+
+.swsc-position {
+    position: relative;
+    box-sizing: border-box;
+    flex: 0 0 55px;
+    min-height: 65px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--swsc-border) 17%, var(--swsc-bg)), var(--swsc-bg));
+    border-top: 1px solid color-mix(in srgb, var(--swsc-border) 75%, transparent);
+    border-right: 1px solid color-mix(in srgb, var(--swsc-border) 35%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--swsc-border) 75%, transparent);
+    border-left: 0;
+    transition: all 0.15s ease;
+}
+
+.swsc-position:first-child {
+    border-left: 1px solid color-mix(in srgb, var(--swsc-border) 75%, transparent);
+    border-radius: 7px 0 0 7px;
+}
+
+.swsc-position:last-child {
+    border-right: 1px solid color-mix(in srgb, var(--swsc-border) 75%, transparent);
+    border-radius: 0 7px 7px 0;
+}
+
+.swsc-position::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 1px;
+    height: 5px;
+    background: var(--swsc-gold);
+    opacity: 0.5;
+    box-shadow: 0 0 5px var(--swsc-gold);
+}
+
+.swsc-position.swsc-skirmish-zone {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--swsc-skirmish) 35%, var(--swsc-bg)), color-mix(in srgb, var(--swsc-skirmish) 15%, var(--swsc-bg)));
+    border-top-color: var(--swsc-enemy);
+    border-bottom-color: var(--swsc-enemy);
+    box-shadow: inset 0 0 12px color-mix(in srgb, var(--swsc-enemy) 12%, transparent);
+}
+
+.swsc-position.swsc-skirmish-zone .swsc-distance {
+    color: var(--swsc-enemy);
+    text-shadow: 0 0 6px color-mix(in srgb, var(--swsc-enemy) 55%, transparent);
+}
+
+.swsc-distance {
+    width: 100%;
+    padding: 6px 0 5px;
+    color: var(--swsc-muted);
+    font-size: 9px;
+    font-weight: 700;
+    text-align: center;
+    white-space: nowrap;
+    text-shadow: 0 0 5px color-mix(in srgb, var(--swsc-gold) 30%, transparent);
+}
+
+/* TOKEN MARKERS */
+
+.swsc-occupants {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    gap: 4px;
+    padding: 3px 1px;
+}
+
+.swsc-token {
+    box-sizing: border-box;
+    width: calc(100% - 6px);
+    max-width: 49px;
+    padding: 5px 3px;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.swsc-friendly {
+    color: var(--swsc-ally);
+    background: color-mix(in srgb, var(--swsc-ally) 22%, var(--swsc-bg));
+    border-color: color-mix(in srgb, var(--swsc-ally) 58%, transparent);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--swsc-ally) 25%, transparent), inset 0 0 5px color-mix(in srgb, var(--swsc-ally) 8%, transparent);
+}
+
+.swsc-hostile {
+    color: var(--swsc-enemy);
+    background: color-mix(in srgb, var(--swsc-enemy) 22%, var(--swsc-bg));
+    border-color: color-mix(in srgb, var(--swsc-enemy) 58%, transparent);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--swsc-enemy) 25%, transparent), inset 0 0 5px color-mix(in srgb, var(--swsc-enemy) 8%, transparent);
+}
+
+.swsc-neutral {
+    color: var(--swsc-text);
+    background: color-mix(in srgb, var(--swsc-text) 12%, var(--swsc-bg));
+    border-color: color-mix(in srgb, var(--swsc-text) 35%, transparent);
+}
+
+/* REAR GUARD LABELS */
+
+.swsc-zone-label {
+    position: absolute;
+    top: 2px;
+    z-index: 8;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    pointer-events: none;
+    backdrop-filter: blur(5px);
+}
+
+.swsc-ally-rear-guard {
+    transform: translateX(-100%);
+    color: var(--swsc-ally);
+    background: color-mix(in srgb, var(--swsc-ally) 20%, var(--swsc-bg));
+    border: 1px solid var(--swsc-ally);
+    box-shadow: 0 0 7px color-mix(in srgb, var(--swsc-ally) 25%, transparent);
+}
+
+.swsc-enemy-rear-guard {
+    transform: translateX(0);
+    color: var(--swsc-enemy);
+    background: color-mix(in srgb, var(--swsc-enemy) 20%, var(--swsc-bg));
+    border: 1px solid var(--swsc-enemy);
+    box-shadow: 0 0 7px color-mix(in srgb, var(--swsc-enemy) 25%, transparent);
+}
+
+.swsc-center-marker {
+    position: absolute;
+    top: 22px;
+    bottom: 0;
+    width: 2px;
+    background: var(--swsc-gold);
+    z-index: 6;
+    pointer-events: none;
+    box-shadow: 0 0 5px var(--swsc-gold), 0 0 12px color-mix(in srgb, var(--swsc-gold) 55%, transparent);
+}
+
+/* ALLY / ENEMY COUNTER */
+
+.swsc-footer {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid color-mix(in srgb, var(--swsc-gold) 35%, transparent);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: grab;
+    user-select: none;
+}
+
+#swsc-position-tracker.swsc-dragging,
+#swsc-position-tracker.swsc-dragging .swsc-header,
+#swsc-position-tracker.swsc-dragging .swsc-footer {
+    cursor: grabbing;
+}
+
+#swsc-position-tracker.swsc-resizing {
+    cursor: ew-resize;
+    user-select: none;
+}
+
+.swsc-resize-edge {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    width: 8px;
+    z-index: 20;
+    cursor: ew-resize;
+}
+
+.swsc-resize-left {
+    left: 0;
+}
+
+.swsc-resize-right {
+    right: 0;
+}
+
+.swsc-resize-corner {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 12px;
+    height: 12px;
+    z-index: 21;
+    cursor: nwse-resize;
+    opacity: 0.55;
+    background: linear-gradient(135deg, transparent 50%, var(--swsc-gold) 50%, var(--swsc-gold) 65%, transparent 65%, transparent 80%, var(--swsc-gold) 80%);
+    border-radius: 0 0 6px 0;
+}
+
+.swsc-resize-corner:hover {
+    opacity: 1;
+}
+
+.swsc-ally-count {
+    color: var(--swsc-ally);
+    text-shadow: 0 0 7px color-mix(in srgb, var(--swsc-ally) 45%, transparent);
+}
+
+.swsc-enemy-count {
+    color: var(--swsc-enemy);
+    text-shadow: 0 0 7px color-mix(in srgb, var(--swsc-enemy) 45%, transparent);
+}
+
+.swsc-count-divider {
+    color: var(--swsc-muted);
+    font-weight: 400;
+}
+
+/* CONFIGURATION WINDOW */
+
+.swsc-config-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.swsc-config-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    color: var(--swsc-text);
+    background: color-mix(in srgb, var(--swsc-bg) 85%, var(--swsc-border) 15%);
+    border: 1px solid color-mix(in srgb, var(--swsc-border) 60%, transparent);
+    border-radius: 9px;
+    font-size: 12px;
+}
+
+.swsc-config-form .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.swsc-config-form input {
+    width: 100%;
+    border-radius: 7px;
+}
+
+/* SCROLLBAR */
+
+.swsc-ruler-scroll::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+}
+
+.swsc-ruler-scroll::-webkit-scrollbar-track {
+    background: color-mix(in srgb, var(--swsc-bg) 90%, black);
+    border-radius: 5px;
+}
+
+.swsc-ruler-scroll::-webkit-scrollbar-thumb {
+    background: var(--swsc-gold);
+    border-radius: 5px;
+    box-shadow: 0 0 5px var(--swsc-gold);
+}
+
+.swsc-ruler-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--swsc-title);
+}
+
+/* SMALL SCREENS */
+
+@media (max-width: 700px) {
+    #swsc-position-tracker {
+        bottom: 6px;
+        max-width: calc(100vw - 12px);
+        padding: 9px;
+        border-radius: 12px;
+    }
+
+    .swsc-header { gap: 7px; }
+    .swsc-title { font-size: var(--swsc-title-size); letter-spacing: 1px; }
+    .swsc-config-button { padding: 6px 8px; font-size: 9px; border-radius: 7px; }
+    .swsc-zone-label { font-size: 8px; padding: 4px 7px; }
+}

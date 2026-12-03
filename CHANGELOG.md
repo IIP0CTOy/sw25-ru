@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2.4.1-ru.12.5
+- Standard Combat: integrated the Sword World Standard Combat HUD tracker (by NotAMonkeys, used with author's permission) — world toggle in the Combat Tracker for the GM, local hide/show button in scene token controls, draggable & horizontally resizable HUD with zoom controls, Foundry v14 `DialogV2` battlefield config, and RU/EN/JA localization.
+- Character wizard & starter compendiums: fixed `starterPack` in `starter.mjs` to respect non-Russian client languages (preferring active non-Russian module packs and matching-language `world.sw25-*` starter packs before falling back to `ru-*`).
+- Abyss Gazer: added `abskill: "abyssgazer"` in `actor.mjs`, class aliases in `names.mjs`, and `abyssgazer: "abyssal"` in `SCHOOL_OF` (`spellcast.mjs`) for Spell power and School spells.
+- Spells: `Metamagic/Targets` (`Магия/Цели` / `Метамагия/Цели` / `魔法拡大/数`) multiplies MP cost by `targets.length` when targeting multiple creatures (including `makoSplit`).
+- Fixes: `syncEquipEffects` limited to equippable item types (`weapon`, `armor`, `accessory`); bard `songTargets` filters selected targets by side before falling back to the 30m aura scan; `makoSplit` keeps spent stone MP when the total points field is temporarily cleared while typing; replaced missing `icons/svg/ring.svg` with `icons/svg/aura.svg` on generated equipment effects.
+
 ## 2.4.1-ru.12.4
 - System manifest: bump version to 2.4.1-ru.12.4 and update download URL.
 - Foundry v15 compatibility: qualify deprecated globals (renderTemplate, loadTemplates, ActorSheet, ItemSheet, Actors, Items, DocumentSheetConfig, ActiveEffectConfig).
