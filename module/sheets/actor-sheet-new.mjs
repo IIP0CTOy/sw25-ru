@@ -52,17 +52,21 @@ const esc = (v) => foundry.utils.escapeHTML(String(v ?? ""));
 // strings live in lang/*.json under SW25.NewSheet
 const T = (k, d) => (d ? game.i18n.format(`SW25.NewSheet.${k}`, d) : game.i18n.localize(`SW25.NewSheet.${k}`));
 
-/** "30 секунд (3 р.)" -> 3, "3 минуты (18 р.)" -> 18, "1 час" -> 360, instant/unknown -> null */
+/** "30 секунд (3 р.)" / "3r" -> 3, "3 минуты (18 р.)" / "3m" -> 18, "1 час" / "1h" -> 360, instant/unknown -> null */
 function techniqueRounds(time) {
-  const t = String(time ?? "").normalize("NFKC").toLowerCase();   // 「30秒（3ラウンド）」 -> "(3ラウンド)"
+  const t = String(time ?? "").normalize("NFKC").toLowerCase().trim();   // 「30秒（3ラウンド）」 -> "(3ラウンド)"
   let m = t.match(/\((\d+)\s*(?:р|r|ラウンド)/);
   if (m) return Number(m[1]);
-  m = t.match(/(\d+)\s*(?:раунд|round|ラウンド)/);
+  m = t.match(/(?:^|\b)(\d+)\s*(?:раунд\w*|rounds?|r\b|р(?:\.|\b)|ラウンド)/);
   if (m) return Number(m[1]);
-  m = t.match(/(\d+)\s*(?:час|hour|時間)/);
+  m = t.match(/(?:^|\b)(\d+)\s*(?:час\w*|hours?|hrs?|h\b|ч(?:\.|\b)|時間)/);
   if (m) return Number(m[1]) * 360;
-  m = t.match(/(\d+)\s*(?:мин|min|分)/);
+  m = t.match(/(?:^|\b)(\d+)\s*(?:мин\w*|minutes?|mins?|m\b|м(?:\.|\b)|分)/);
   if (m) return Number(m[1]) * 6;
+  m = t.match(/(?:^|\b)(\d+)\s*(?:дн\w*|день|дня|суток|days?|d\b|日)/);
+  if (m) return Number(m[1]) * 8640;
+  m = t.match(/(?:^|\b)(\d+)\s*(?:сек\w*|seconds?|secs?|s\b|с(?:\.|\b)|秒)/);
+  if (m) return Math.max(1, Math.round(Number(m[1]) / 10));
   return null;
 }
 
@@ -117,7 +121,7 @@ export async function useTechnique(actor, item) {
   // old owned copies have an empty base cost (shown as 1): use the book value
   const blank = String(item.system.basempcost ?? "").trim() === "";
   const cost = blank
-    ? Math.max(1, TECH_MP - (Number(actor.system.attributes?.efmpall) || 0))
+    ? (item.type === "raceability" ? 0 : Math.max(1, TECH_MP - (Number(actor.system.attributes?.efmpall) || 0)))
     : Number(item.system.mpcost) || 0;
   const mp = Number(actor.system.mp?.value) || 0;
   const split = await makoSplit(actor, cost, item.name);   // a mako stone may pay part of it
@@ -132,6 +136,20 @@ export async function useTechnique(actor, item) {
   const rounds = techniqueRounds(item.system.time);
 
   // Template effects live on the item; the active copy lives on the actor.
+  const c = game.combat;
+  const nowTime = Math.floor(Number(game.time?.worldTime) || 0);
+  const startInfo = rounds
+    ? (c?.started
+      ? {
+          combat: c.id,
+          combatant: c.combatant?.id ?? null,
+          initiative: Number.isFinite(c.combatant?.initiative) ? c.combatant.initiative : null,
+          round: Math.max(0, Math.floor(Number(c.round) || 0)),
+          turn: Math.max(0, Math.floor(Number(c.turn) || 0)),
+          time: nowTime,
+        }
+      : { combat: null, combatant: null, initiative: null, round: null, turn: null, time: nowTime })
+    : null;
   const effects = (await techniqueTemplates(item)).map((d) => {
     delete d._id;
     d.name = item.name;
@@ -139,14 +157,10 @@ export async function useTechnique(actor, item) {
     d.transfer = false;
     d.disabled = false;
     d.origin = item.uuid;
-    d.duration = rounds ? { value: rounds, units: "rounds" } : {};
-    if (rounds && game.combat?.started) {
-      Object.assign(d.duration, {
-        startRound: game.combat.round,
-        startTurn: game.combat.turn,
-        combat: game.combat.id,
-      });
-    }
+    d.duration = rounds
+      ? { value: rounds, units: "rounds", expiry: "turnStart", expired: false }
+      : (d.duration?.value ? d.duration : { value: null, units: "seconds", expiry: null, expired: false });
+    d.start = rounds ? startInfo : null;
     d.flags = foundry.utils.mergeObject(d.flags ?? {}, {
       sw25: { techFx: true, sourceName: actor.name, sourceId: `Actor.${actor.id}` },
     });
@@ -163,9 +177,8 @@ export async function useTechnique(actor, item) {
       transfer: false,
       disabled: false,
       origin: item.uuid,
-      duration: { value: rounds, units: "rounds", ...(game.combat?.started
-        ? { startRound: game.combat.round, startTurn: game.combat.turn, combat: game.combat.id }
-        : {}) },
+      duration: { value: rounds, units: "rounds", expiry: "turnStart", expired: false },
+      start: startInfo,
       flags: { sw25: { techFx: true, marker: true, sourceName: actor.name, sourceId: `Actor.${actor.id}` } },
     });
   }
@@ -247,10 +260,49 @@ export class SW25CharacterSheetNew extends SW25ActorSheet {
     const el = event.currentTarget;
     if (el?.dataset?.rollType === "item" && !event.shiftKey) {
       const item = this.actor.items.get(el.closest(".item")?.dataset.itemId);
+      if (item?.type === "raceability" && item.flags?.sw25?.raceHeal === "adv5") {
+        event.preventDefault();
+        const advLv = Math.max(
+          0,
+          ...this.actor.items.filter((i) => i.type === "skill").map((i) => Number(i.system?.skilllevel) || 0),
+          Number(this.actor.system?.attributes?.advlevel?.value) || 0
+        );
+        const minAdv = Number(item.flags?.sw25?.minAdv) || 6;
+        if (advLv < minAdv) {
+          ui.notifications?.warn?.(L2(`${item.name}: доступно с ${minAdv} уровня авантюриста.`, `${item.name}: requires Adventurer Level ${minAdv}+.`));
+          return;
+        }
+        const daily = await dailyCheck(this.actor, item);
+        if (!daily.ok) return;
+        const heal = advLv * 5;
+        const cur = Number(this.actor.system?.hp?.value) || 0;
+        const max = Number(this.actor.system?.hp?.max) || cur;
+        const next = Math.min(max, cur + heal);
+        await this.actor.update({ "system.hp.value": next });
+        if (daily.info) await dailyMark(this.actor, item, daily);
+        const act = advLv >= 11 ? L2("Малое действие", "Minor Action") : L2("Основное действие", "Major Action");
+        await ChatMessage.create({
+          speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+          flavor: esc(item.name),
+          content: `<div class="sw25-cast-mp"><b>${esc(item.name)}</b> (${act}) — HP: <b>${cur} → ${next}</b> (+${next - cur}, ${L2("ур.", "Lv")} ${advLv} &times; 5 = ${heal})</div>`,
+        });
+        return true;
+      }
       if (
-        item?.type === "enhancearts" &&
+        (item?.type === "raceability" && !featOf(item) && !item.system.usepower && !item.system.usedice && (item.effects?.size ?? 0) > 1) ||
+        (["combatability", "ridingtrick"].includes(item?.type) && !featOf(item) && !item.system.usepower && !item.system.usedice && (item.effects?.size ?? 0) > 0 && Array.from(item.effects).every((e) => !e.transfer))
+      ) {
+        return this._onApplyEffect(event);
+      }
+      const isRaceUse =
+        item?.type === "raceability" &&
+        !featOf(item) &&
         !item.system.usepower &&
-        game.settings.get("sw25", "autoCastSpells")
+        !item.system.usedice &&
+        (Number(item.system.basempcost) > 0 || item.effects?.size === 1);
+      if (
+        (item?.type === "enhancearts" && !item.system.usepower) ||
+        isRaceUse
       ) {
         event.preventDefault();
         const daily = await dailyCheck(this.actor, item);
@@ -297,21 +349,42 @@ export class SW25CharacterSheetNew extends SW25ActorSheet {
       spTab.prepend(b);
     }
 
-    // [ru.12.1] constructor toggles (racial ability / riding stunt): the button says what it will do and shows the state
+    // [ru.12.1] one-click self/action buttons and constructor toggles: keep a single button (remove duplicate .applyeffect)
     for (const row of root.querySelectorAll("li.item[data-item-id]")) {
       const it = this.actor.items.get(row.dataset.itemId);
-      const f = featOf(it);
-      if (!f || f.kind !== "race" || f.how !== "toggle") continue;
-      const on = it.effects.some((e) => e.flags?.sw25?.featToggle && !e.disabled && !e.flags?.sw25?.growthOf);
-      let btn = row.querySelector(".n-btn-use");
-      if (!btn) {
-        const acts = row.querySelector(".n-row-acts");
-        if (!acts) continue;
-        btn = document.createElement("a");
-        btn.className = "rollable n-btn n-btn-use"; btn.dataset.rollType = "item";
-        const star = acts.querySelector(".n-star");
-        if (star) star.before(btn); else acts.appendChild(btn);
+      if (!it) continue;
+      if (
+        ["enhancearts", "raceability", "combatability", "ridingtrick", "tactics", "phasearea", "essenceweave"].includes(it.type) &&
+        !(it.type === "enhancearts" && it.system.usepower)
+      ) {
+        row.querySelector(".applyeffect")?.remove();
       }
+      const f = featOf(it);
+      const isToggle = Boolean(f && f.kind === "race" && f.how === "toggle");
+      const isActionable =
+        isToggle ||
+        Boolean(f && ((f.kind === "race" && f.how === "use") || (f.kind === "feat" && f.how === "button"))) ||
+        it.flags?.sw25?.raceHeal === "adv5" ||
+        (["raceability", "combatability", "ridingtrick"].includes(it.type) &&
+          !f &&
+          !it.system.usepower &&
+          !it.system.usedice &&
+          (Number(it.system.basempcost) > 0 ||
+            ((it.effects?.size ?? 0) > 0 && (it.type === "raceability" || Array.from(it.effects).every((e) => !e.transfer)))));
+      let btn = row.querySelector(".n-btn-use");
+      if (isActionable && !btn) {
+        const acts = row.querySelector(".n-row-acts");
+        if (acts) {
+          btn = document.createElement("a");
+          btn.className = "rollable n-btn n-btn-use";
+          btn.dataset.rollType = "item";
+          btn.textContent = game.i18n.localize("SW25.Use");
+          const star = acts.querySelector(".n-star");
+          if (star) star.before(btn); else acts.appendChild(btn);
+        }
+      }
+      if (!isToggle || !btn) continue;
+      const on = it.effects.some((e) => e.flags?.sw25?.featToggle && !e.disabled && !e.flags?.sw25?.growthOf);
       btn.textContent = on ? L2("Выключить", "Turn off") : L2("Включить", "Turn on");
       btn.classList.toggle("n-on", on);
       row.classList.toggle("n-toggle-on", on);

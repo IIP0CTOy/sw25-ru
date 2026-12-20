@@ -4,6 +4,13 @@
 export async function growthCheck(actor) {
   let target = actor;
 
+  const hasConstructedStrength = target?.items?.some?.((i) => i.type === "raceability" && i.name === "Constructed Strength");
+  const advLv = Number(target?.system?.attributes?.advlevel?.value ?? target?.system?.advlevel ?? 0);
+  if (hasConstructedStrength && advLv < 11) {
+    ui.notifications?.warn?.("Constructed Strength: Magitech Angels cannot grow ability scores until Adventurer Level 11.");
+    return;
+  }
+
   const rollMode = game.settings.get("core", "rollMode");
   const formula = "2d6";
   const chatFormula = "1D6 , 1D6";

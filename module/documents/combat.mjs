@@ -206,6 +206,60 @@ function sideBar(root, combat) {
 
 /** GM: flag icon on each tracker row -> this combatant acts now. */
 export function registerSideInitiativeUI() {
+  // Clean up orphaned Combatants (and linked Tokens) when an Actor is deleted while in combat,
+  // preventing `combatant.actor === null` crashes in CombatTracker and third-party combat modules.
+  Hooks.on("deleteActor", async (actor) => {
+    if (!game.user.isGM || game.user.id !== game.users.activeGM?.id || !actor?.id) return;
+    for (const combat of game.combats ?? []) {
+      const ids = combat.combatants
+        .filter((c) => c.actorId === actor.id && (!c.token || c.token.actorLink))
+        .map((c) => c.id)
+        .filter((id) => combat.combatants.has(id));
+      if (ids.length) {
+        try {
+          await combat.deleteEmbeddedDocuments("Combatant", ids);
+        } catch (err) {
+          console.warn("SW25 | orphan combatant cleanup on deleteActor:", err);
+        }
+      }
+    }
+    for (const scene of game.scenes ?? []) {
+      const tokIds = scene.tokens
+        .filter((t) => t.actorLink && t.actorId === actor.id)
+        .map((t) => t.id)
+        .filter((id) => scene.tokens.has(id));
+      if (tokIds.length) {
+        try {
+          await scene.deleteEmbeddedDocuments("Token", tokIds);
+        } catch (err) {
+          console.warn("SW25 | orphan linked token cleanup on deleteActor:", err);
+        }
+      }
+    }
+  });
+
+  // Workaround for Foundry v14 Combat._onDeleteTokens comparing `combat.scene` (Scene) !== `sceneId` (string),
+  // which can leave an orphaned Combatant in scene-linked combats after deleting a Token.
+  Hooks.on("deleteToken", (doc) => {
+    if (!game.user.isGM || game.user.id !== game.users.activeGM?.id || !doc?.id) return;
+    const sceneId = doc.parent?.id ?? null;
+    setTimeout(async () => {
+      for (const combat of game.combats ?? []) {
+        const ids = combat.combatants
+          .filter((c) => c.tokenId === doc.id && (!c.sceneId || !sceneId || c.sceneId === sceneId))
+          .map((c) => c.id)
+          .filter((id) => combat.combatants.has(id));
+        if (ids.length) {
+          try {
+            await combat.deleteEmbeddedDocuments("Combatant", ids);
+          } catch (err) {
+            console.warn("SW25 | orphan combatant cleanup on deleteToken:", err);
+          }
+        }
+      }
+    }, 100);
+  });
+
   Hooks.on("renderCombatTracker", (app, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     const combat = app.viewed ?? game.combat;

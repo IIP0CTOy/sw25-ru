@@ -61,10 +61,12 @@ export async function setShards(actor, n, hp = null, mp = null) {
     await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: L2(`Осколки меча ×${n}`, `Sword Shards ×${n}`), img: "icons/commodities/gems/gem-shattered-red.webp",
       transfer: false, disabled: false,
-      changes: [
-        ...(coreHp ? [{ key: "system.hp.efhpmod", type: "add", value: String(coreHp), phase: "initial" }] : []),
-        ...(coreMp ? [{ key: "system.mp.efmpmod", type: "add", value: String(coreMp), phase: "initial" }] : []),
-      ],
+      system: {
+        changes: [
+          ...(coreHp ? [{ key: "system.hp.efhpmod", type: "add", value: String(coreHp), phase: "initial" }] : []),
+          ...(coreMp ? [{ key: "system.mp.efmpmod", type: "add", value: String(coreMp), phase: "initial" }] : []),
+        ],
+      },
       flags: { sw25: { shardFx: true } },
     }]);
   }

@@ -21,6 +21,7 @@ import { dailyCheck, dailyMark } from "../helpers/rest.mjs";
 import { L2 } from "../helpers/monstergen-i18n.mjs";
 import { dualWeapons, dualAttack } from "../helpers/dualattack.mjs";
 import { attackMods, featOf, useFeat } from "../helpers/feats.mjs";
+import { makoSplit, makoCommit } from "../helpers/mako.mjs";
 import { pickShot, spendShot, ammoElements, refundShot } from "../helpers/ammo.mjs";
 import { betterRoll, pierceTarget, fireWeaponSpell, critBlocked } from "../helpers/attackforms.mjs";
 
@@ -1233,7 +1234,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
           )
             return castSpell(this.actor, item);
           // [2026-10-07] one-click techniques on the classic sheet too (MP, effect for the duration)
-          if (item?.type === "enhancearts" && !item.system.usepower && !event.shiftKey && game.settings.get("sw25", "autoCastSpells")) {
+          if (item?.type === "enhancearts" && !item.system.usepower && !event.shiftKey) {
             const { useTechnique } = await import("./actor-sheet-new.mjs");
             return useTechnique(this.actor, item);
           }
@@ -1262,6 +1263,50 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
           if (["raceability", "combatability", "ridingtrick"].includes(item?.type) && featOf(item) && !event.shiftKey) {
             const r = await useFeat(this.actor, item);
             if (r !== "fallback") return r;
+          }
+          // non-constructor raceabilities & self/choice combatability/ridingtrick effects in one click
+          if (item?.type === "raceability" && item.flags?.sw25?.raceHeal === "adv5" && !event.shiftKey) {
+            const advLv = Math.max(
+              0,
+              ...this.actor.items.filter((i) => i.type === "skill").map((i) => Number(i.system?.skilllevel) || 0),
+              Number(this.actor.system?.attributes?.advlevel?.value) || 0
+            );
+            const minAdv = Number(item.flags?.sw25?.minAdv) || 6;
+            if (advLv < minAdv) {
+              ui.notifications?.warn?.(L2(`${item.name}: доступно с ${minAdv} уровня авантюриста.`, `${item.name}: requires Adventurer Level ${minAdv}+.`));
+              return null;
+            }
+            const heal = advLv * 5;
+            const cur = Number(this.actor.system?.hp?.value) || 0;
+            const max = Number(this.actor.system?.hp?.max) || cur;
+            const next = Math.min(max, cur + heal);
+            await this.actor.update({ "system.hp.value": next });
+            const act = advLv >= 11 ? L2("Малое действие", "Minor Action") : L2("Основное действие", "Major Action");
+            await ChatMessage.create({
+              speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+              flavor: foundry.utils.escapeHTML(item.name),
+              content: `<div class="sw25-cast-mp"><b>${foundry.utils.escapeHTML(item.name)}</b> (${act}) — HP: <b>${cur} → ${next}</b> (+${next - cur}, ${L2("ур.", "Lv")} ${advLv} &times; 5 = ${heal})</div>`,
+            });
+            return true;
+          }
+          if (
+            !event.shiftKey &&
+            !featOf(item) &&
+            ((item?.type === "raceability" && !item.system.usepower && !item.system.usedice && (item.effects?.size ?? 0) > 1) ||
+              (["combatability", "ridingtrick"].includes(item?.type) && !item.system.usepower && !item.system.usedice && (item.effects?.size ?? 0) > 0 && Array.from(item.effects).every((e) => !e.transfer)))
+          ) {
+            return this._onApplyEffect(event);
+          }
+          if (
+            !event.shiftKey &&
+            !featOf(item) &&
+            item?.type === "raceability" &&
+            !item.system.usepower &&
+            !item.system.usedice &&
+            (Number(item.system.basempcost) > 0 || item.effects?.size === 1)
+          ) {
+            const { useTechnique } = await import("./actor-sheet-new.mjs");
+            return useTechnique(this.actor, item);
           }
           // [ru.12.2] potions / herbs that restore HP or MP: one click
           if (item?.type === "item" && item.system?.usepower && !event.shiftKey) {
@@ -1750,22 +1795,86 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     event.preventDefault();
     const changeItem = $(event.currentTarget);
     const item = this.actor.items.get(
-      changeItem.parents(".item")[0].dataset.itemId
+      changeItem.parents(".item")[0]?.dataset?.itemId
     );
+    if (!item) return;
+    if (["raceability", "combatability", "ridingtrick"].includes(item.type) && featOf(item)) {
+      const daily = await dailyCheck(this.actor, item);
+      if (!daily.ok) return;
+      const r = await useFeat(this.actor, item);
+      if (r !== "fallback") {
+        if (daily.info && r !== null) await dailyMark(this.actor, item, daily);
+        return r;
+      }
+    }
+    if (item.type === "enhancearts" && !item.system.usepower) {
+      const daily = await dailyCheck(this.actor, item);
+      if (!daily.ok) return;
+      const { useTechnique } = await import("./actor-sheet-new.mjs");
+      const used = await useTechnique(this.actor, item);
+      if (daily.info && used !== null) await dailyMark(this.actor, item, daily);
+      return used;
+    }
     const orgActor = this.actor.name;
     const orgId = this.actor._id;
-    const targetEffects = item.effects;
+    const advLv = Math.max(
+      0,
+      ...this.actor.items.filter((i) => i.type === "skill").map((i) => Number(i.system?.skilllevel) || 0),
+      Number(this.actor.system?.attributes?.advlevel?.value) || 0
+    );
+    const isMultiChoice = ["raceability", "combatability", "ridingtrick"].includes(item.type) && (item.effects?.size ?? 0) > 1;
+    let targetEffects = Array.from(item.effects ?? []);
+    if (["raceability", "combatability", "ridingtrick"].includes(item.type)) {
+      targetEffects = targetEffects.filter((ef) => {
+        const min = Number(ef.flags?.sw25?.minAdv) || 0;
+        if (min > advLv) return false;
+        if (ef.flags?.sw25?.improvedRevenge && (advLv < 11 || this.actor.flags?.sw25?.lizardman11 === "both")) return false;
+        return true;
+      });
+      if ((item.effects?.size ?? 0) > 0 && targetEffects.length === 0) {
+        ui.notifications?.warn?.("Requires higher Adventurer Level.");
+        return;
+      }
+      if (targetEffects.length > 1) {
+        const picked = await foundry.applications.api.DialogV2.wait({
+          window: { title: item.name },
+          content: `<p>${item.name}:</p>`,
+          buttons: targetEffects.map((ef) => ({
+            action: ef.id,
+            label: ef.name,
+          })),
+          rejectClose: false,
+        }).catch(() => null);
+        if (!picked) return;
+        targetEffects = targetEffects.filter((ef) => ef.id === picked);
+      }
+    }
+    const isSelf = item.system.selfbuff || item.flags?.sw25?.selfbuff || item.type === "raceability";
     const targetActorName = [];
     const transferEffectName = [];
     const targetedToken = game.user.targets;
 
     // if no target,show dialog
-    if (!item.system.selfbuff && targetedToken.size === 0) {
+    if (!isSelf && targetedToken.size === 0) {
       const title = `${item.name} (${game.i18n.localize("SW25.Effectslong")})`;
       const selectedTokens = await targetSelectDialog(title);
       // [2026-10-07] cancel / nothing ticked: stop instead of posting "effect applied" with no targets
       if (!selectedTokens?.length) return;
       selectedTokens.forEach((token) => game.user.targets.add(token));
+    }
+
+    const selfCost = isSelf ? Number(item.system?.mpcost ?? item.system?.basempcost ?? 0) : 0;
+    if (selfCost > 0) {
+      const mp = Number(this.actor.system?.mp?.value) || 0;
+      const split = await makoSplit(this.actor, selfCost, item.name);
+      if (!split) return;
+      if (split.mp > mp) {
+        ui.notifications?.warn?.(L2(`Не хватает ОМ (${mp} из ${split.mp}).`, `Not enough MP (${mp} of ${split.mp}).`));
+        return;
+      }
+      if (split.mp) await this.actor.update({ "system.mp.value": mp - split.mp });
+      const makoLine = await makoCommit(split.use);
+      if (makoLine) ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: this.actor }), flavor: foundry.utils.escapeHTML(item.name), content: `<p>${makoLine}</p>` });
     }
 
     // Effect name stock for chat message
@@ -1780,7 +1889,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Target Actor
     let targetActors = [];
-    if (item.system.selfbuff) {
+    if (isSelf) {
       if (game.user.isGM) {
         const actorName = this.actor.name;
         targetActorName.push({ actorName });
@@ -1805,17 +1914,35 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     if (game.user.isGM) {
       // [2026-10-07] keep the template's own flags and replace an earlier copy instead of stacking
+      const c = game.combat;
+      const nowTime = Math.floor(Number(game.time?.worldTime) || 0);
       const copies = Array.from(targetEffects ?? []).map((effect) => {
         const e = typeof effect.toObject === "function" ? effect.toObject() : foundry.utils.duplicate(effect);
         delete e._id;
+        e.transfer = false;
         e.disabled = false;
-        e.origin = e.origin || item?.uuid || null;
-        e.flags = { ...(e.flags ?? {}), sw25: { ...(e.flags?.sw25 ?? {}), sourceName: orgActor, sourceId: `Actor.${orgId}` } };
+        e.origin = item?.uuid || e.origin || null;
+        if (e.duration?.units === "rounds" && Number(e.duration?.value) > 0) {
+          e.start = c?.started
+            ? {
+                combat: c.id,
+                combatant: c.combatant?.id ?? null,
+                initiative: Number.isFinite(c.combatant?.initiative) ? c.combatant.initiative : null,
+                round: Math.max(0, Math.floor(Number(c.round) || 0)),
+                turn: Math.max(0, Math.floor(Number(c.turn) || 0)),
+                time: nowTime,
+              }
+            : { combat: null, combatant: null, initiative: null, round: null, turn: null, time: nowTime };
+        }
+        e.flags = { ...(e.flags ?? {}), sw25: { ...(e.flags?.sw25 ?? {}), sourceName: orgActor, sourceId: `Actor.${orgId}`, sourceItemId: item.id } };
         return e;
       });
       for (const targetActor of targetActors) {
         if (!targetActor) continue;
-        const dup = targetActor.effects.filter((x) => x.origin && copies.some((n) => n.origin === x.origin && n.name === x.name)).map((x) => x.id);
+        const dup = targetActor.effects.filter((x) =>
+          (isMultiChoice && (x.origin === item?.uuid || x.flags?.sw25?.sourceItemId === item.id)) ||
+          (x.origin && copies.some((n) => n.origin === x.origin && n.name === x.name))
+        ).map((x) => x.id);
         if (dup.length) await targetActor.deleteEmbeddedDocuments("ActiveEffect", dup);
         if (copies.length) await targetActor.createEmbeddedDocuments("ActiveEffect", copies);
       }

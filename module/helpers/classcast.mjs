@@ -391,6 +391,7 @@ const TAC_FX = {
   "Изменчивая Фортуна IV": { ch: [[KT.dodge, 2]] },
   "Изменчивая Фортуна V": { ch: [[KT.dodge, 4]] },
   // defence
+  "Надежная защита I": { ch: [[KT.pp, 1]] },
   "Надежная защита II: Железные Доспехи": { choice: PM(1) },
   "Надежная защита II: Твердая Форма": { ch: [[KT.pp, 2]] },
   "Надежная защита III: Бронированный сердечник": { choice: PM(1) },
@@ -408,6 +409,7 @@ const TAC_FX = {
   "Нарастающее Наступление IV: Пламя": { ch: [[KT.dmg, 3]] },
   "Нарастающее Наступление IV: Лучезарные удары": { ch: [[KT.hit, 1], [KT.dmg, 1]] },
   "Нарастающее Наступление V: Тайфун": { ch: [[KT.hit, 2], [KT.dmg, 2]] },
+  "Нарастающее Наступление V: Адский огонь": { ch: [[KT.dmg, 6]] },
   // inspire⁠​‌‌‌​​‌‌​‌‌‌​‌‌‌​​‌‌​​‌​​​‌‌​‌​‌​‌‌‌​​‌​​‌‌‌​‌​‌​​‌​‌‌​‌​​‌‌‌​​​​‌‌​​​​‌​​‌‌​​‌‌​​‌‌‌​​‌​​‌‌​​​‌​​‌‌​​‌​​​‌​‌‌​‌​‌‌​​​‌​⁠
   "Поиск Недостатков": { free: 2, note: ["+1 к доп. урону по обнаруженному слабому месту — учитывается вручную.", "+1 extra damage against a revealed weak point — track manually."] },
   "Позиция Божественной Скорости": { ch: [[KT.move, 5]], free: 2 },
@@ -441,14 +443,25 @@ function limitItem(actor) {
   return actor.items.find((i) => i.type === "resource" && i.system?.resource?.type === "tacspower");
 }
 function tacEffect(item, actor, changes, label) {
+  const c = game.combat;
+  const nowTime = Math.floor(Number(game.time?.worldTime) || 0);
   const d = {
     name: label ? `${item.name} (${label})` : item.name,
     img: item.img, transfer: false, disabled: false, origin: item.uuid,
-    duration: { value: 1, units: "rounds" },
+    duration: { value: 1, units: "rounds", expiry: "turnStart", expired: false },
+    start: c?.started
+      ? {
+          combat: c.id,
+          combatant: c.combatant?.id ?? null,
+          initiative: Number.isFinite(c.combatant?.initiative) ? c.combatant.initiative : null,
+          round: Math.max(0, Math.floor(Number(c.round) || 0)),
+          turn: Math.max(0, Math.floor(Number(c.turn) || 0)),
+          time: nowTime,
+        }
+      : { combat: null, combatant: null, initiative: null, round: null, turn: null, time: nowTime },
     system: { changes: changes.map(([key, v]) => ({ key, type: "add", value: v, phase: "initial" })) },
     flags: { sw25: { tacFx: true, sourceName: actor.name, sourceId: `Actor.${actor.id}` } },
   };
-  if (game.combat?.started) Object.assign(d.duration, { startRound: game.combat.round, startTurn: game.combat.turn, combat: game.combat.id });
   return d;
 }
 async function putEffects(actor, tokens, effects) {

@@ -3,9 +3,10 @@
  * Copyright (c) 2026 IIP0CTOy. All rights reserved.⁠​‌​​‌​​‌​‌​​‌​​‌​‌​‌​​​​​​‌‌​​​​​‌​​​​‌‌​‌​‌​‌​​​‌​​‌‌‌‌​‌‌‌‌​​‌​​‌​‌‌‌‌​‌‌‌​​‌‌​‌‌‌​‌‌‌​​‌‌​​‌​​​‌‌​‌​‌​​‌​‌‌​‌​‌‌‌​​‌​​‌‌‌​‌​‌​​‌​‌‌‌‌​‌‌​​‌​​​​‌‌​​​‌​​‌‌​‌​‌​​‌‌​​‌‌​​‌‌‌​​‌​​‌‌​‌‌​⁠
  * NOT covered by the MIT License of this repository (since 2.4.1-ru.11.3): see LICENSE-RESERVED.txt.
  */
-import { isClass, CLASS, className } from "./names.mjs";
-import { L2 } from "./monstergen-i18n.mjs";
+import { isClass, CLASS, className, norm } from "./names.mjs";
+import { L2, uiLang } from "./monstergen-i18n.mjs";
 import { canon } from "./ability-names.mjs";
+import { allStarterPacks } from "./starter.mjs";
 /**
  * [Round 62] Auto-grant "Автоматически приобретаемые" (auto-learned, zero
  * player choice) class combat talents the instant a character's class
@@ -62,8 +63,10 @@ const AUTO_CLASS_FEATURES = [
   { item: "Встречный удар", classes: ["grappler"], level: 7 },
   // Боец
   { item: "Прочность", classes: ["fighter"], level: 7 },
-  // Боец или Громила
-  { item: "Мастер боя", classes: ["fighter", "grappler"], level: 13 },
+  // Боец или Громила или Боевой танцор
+  { item: "Мастер боя", classes: ["fighter", "grappler", "battledancer"], level: 13 },
+  // Боевой танцор
+  { item: "Очищающий танец", classes: ["battledancer"], level: 7 },
   // Разведчик
   { item: "Охота за сокровищами", classes: ["scout"], level: 5 },
   { item: "Быстрое действие", classes: ["scout"], level: 7 },
@@ -120,16 +123,21 @@ async function findSource(name) {
     (i) => i.type === "combatability" && canon(i.name) === name && i.system?.condtype === "learn"
   );
   if (local) return local.toObject();
+  const isRu = uiLang() === "ru";
+  const hasCyr = (s) => /[\u0400-\u04FF]/.test(String(s ?? ""));
+  const candidates = [];
   for (const pack of game.packs.filter((p) => p.documentName === "Item")) {
     const index = await pack.getIndex({ fields: ["type", "system.condtype"] });
     const entry = index.find(
       (e) => canon(e.name) === name && e.type === "combatability" &&
         (e.system?.condtype === undefined || e.system?.condtype === "learn")
     );
-    if (entry) {
-      const doc = await pack.getDocument(entry._id);
-      if (doc) return doc.toObject();
-    }
+    if (entry) candidates.push({ pack, entry });
+  }
+  candidates.sort((a, b) => Number(isRu ? hasCyr(b.entry.name) : !hasCyr(b.entry.name)) - Number(isRu ? hasCyr(a.entry.name) : !hasCyr(a.entry.name)));
+  for (const { pack, entry } of candidates) {
+    const doc = await pack.getDocument(entry._id);
+    if (doc) return doc.toObject();
   }
   return null;
 }
@@ -245,6 +253,79 @@ async function _grant(actor) {
     if (!data) continue;
     delete data._id;
     toCreate.push(data);
+  }
+
+  // Racial abilities unlocked at Adventurer Level 6 / 11
+  const advLv = Math.max(0, ...classItems.map((c) => Number(c.system?.skilllevel) || 0));
+  if (advLv >= 6) {
+    const findRaceItem = async (folderName, itemName) => {
+      const target = norm(itemName);
+      const local = game.items?.find((i) => i.type === "raceability" && norm(i.name) === target);
+      if (local) { const d = local.toObject(); delete d._id; delete d.folder; return d; }
+      for (const pack of allStarterPacks("races")) {
+        let docs = [];
+        try { docs = await pack.getDocuments(); } catch (_e) {}
+        const match = docs.find((d) => d.type === "raceability" && norm(d.name) === target && (!folderName || norm(d.folder?.name) === norm(folderName)))
+          ?? docs.find((d) => d.type === "raceability" && norm(d.name) === target);
+        if (match) { const o = match.toObject(); delete o._id; delete o.folder; return o; }
+      }
+      return null;
+    };
+    const hasRaceAbil = (n) => actor.items.some((i) => i.type === "raceability" && norm(i.name) === norm(n))
+      || toCreate.some((d) => d.type === "raceability" && norm(d.name) === norm(n));
+    const raceStr = norm(actor.system?.race);
+
+    if (["dark troll", "темный тролль"].includes(raceStr) && !hasRaceAbil("Limited Regeneration")) {
+      const d = await findRaceItem("Dark Troll", "Limited Regeneration");
+      if (d) toCreate.push(d);
+    }
+    if (hasRaceAbil("Merman Lineage") && !hasRaceAbil("Bubble Form")) {
+      const d = await findRaceItem("Merman Weakling Racial Abilities", "Bubble Form");
+      if (d) toCreate.push(d);
+    }
+    if (["lizardman", "ящеролюд"].includes(raceStr)) {
+      let hasCoop = hasRaceAbil("Cooperation");
+      let hasRev = hasRaceAbil("Revenge");
+      if (!hasCoop && !hasRev) {
+        const picked = await foundry.applications.api.DialogV2.wait({
+          window: { title: L2("Ящеролюд (6 уровень): выберите расовую способность", "Lizardman (6th Level): choose a racial ability") },
+          content: `<p>${L2("Выберите одну расовую способность 6-го уровня:", "Choose one 6th-level racial ability:")}</p>`,
+          buttons: [
+            { action: "Cooperation", label: "Cooperation", default: true },
+            { action: "Revenge", label: "Revenge" },
+          ],
+          rejectClose: false,
+        }).catch(() => null);
+        if (picked) {
+          const d = await findRaceItem("Lizardman", picked);
+          if (d) {
+            toCreate.push(d);
+            if (picked === "Cooperation") hasCoop = true;
+            else hasRev = true;
+          }
+        }
+      }
+      if (advLv >= 11 && (hasCoop !== hasRev) && !actor.flags?.sw25?.lizardman11) {
+        const other = hasCoop ? "Revenge" : "Cooperation";
+        const owned = hasCoop ? "Cooperation" : "Revenge";
+        const picked11 = await foundry.applications.api.DialogV2.wait({
+          window: { title: L2("Ящеролюд (11 уровень): вторая способность или улучшение?", "Lizardman (11th Level): gain second trait or improve existing?") },
+          content: `<p>${L2("На 11 уровне Ящеролюд получает вторую способность или улучшает уже выбранную:", "At 11th Level, gain the unlearned trait or improve your existing trait:")}</p>`,
+          buttons: [
+            { action: "both", label: L2(`Взять ${other}`, `Gain ${other}`), default: true },
+            { action: "imp", label: L2(`Улучшить ${owned}`, `Improve ${owned}`) },
+          ],
+          rejectClose: false,
+        }).catch(() => null);
+        if (picked11 === "both") {
+          const d = await findRaceItem("Lizardman", other);
+          if (d) toCreate.push(d);
+          await actor.setFlag("sw25", "lizardman11", "both");
+        } else if (picked11 === "imp") {
+          await actor.setFlag("sw25", "lizardman11", hasCoop ? "improved-coop" : "improved-rev");
+        }
+      }
+    }
   }
 
   if (!toCreate.length) return [];

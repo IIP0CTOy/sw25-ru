@@ -787,3 +787,47 @@
 .sw25n-compact .sw25n .n-ab i { font-size: 13px; }
 .sw25n-compact .sw25n .n-ab b { font-size: 14px; }
 .sw25n-compact .sw25n .n-tabs.sheet-tabs > .item { height: 28px; line-height: 26px; }
+
+/* ===== Theme-token inheritance for carried-over legacy partials inside .sw25n =====
+   Lets external theme modules override --sw-* variables on .sw25pc.sw25n without !important
+   and without overriding colored accents (.n-tag, .n-toggle-on, HP/MP bars). */
+.sw25n .n-body .items-list,
+.sw25n .n-body .items-list .item-name,
+.sw25n .n-body .items-list .item-name h4,
+.sw25n .n-body .items-list h4.item-label,
+.sw25n .n-body .items-list .item-checklabel,
+.sw25n .n-body .items-list .item-checklevel,
+.sw25n .n-body .items-list .item-checkbase,
+.sw25n .n-body .items-list .item-element,
+.sw25n .n-body .items-list .item-description,
+.sw25n .n-body .n-row .item-description,
+.sw25n .n-body .n-row .spell-description,
+.sw25n .n-body .n-row .n-desc {
+  color: var(--sw-ink);
+}
+.sw25n .n-body .items-list .items-header,
+.sw25n .n-body .items-list .items-header .item-name,
+.sw25n .n-body .items-list .items-header .item-element,
+.sw25n .n-body .n-row .n-desc-ctl a {
+  color: var(--sw-ink-soft);
+}
+.sw25n .n-body input,
+.sw25n .n-body select,
+.sw25n .n-body textarea {
+  color: var(--sw-ink);
+}
+.sw25n .n-body input::placeholder,
+.sw25n .n-body textarea::placeholder {
+  color: var(--sw-ink-soft);
+}
+.sw25n .n-body .sw25-reload,
+.sw25n .n-body [data-reload] {
+  background: var(--sw-steel-3);
+  color: var(--sw-pale);
+  border-color: var(--sw-ctl-line);
+}
+.sw25n .n-body .sw25-reload:hover,
+.sw25n .n-body [data-reload]:hover {
+  background: var(--sw-brass);
+  color: var(--sw-brass-ink);
+}

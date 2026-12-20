@@ -2190,6 +2190,7 @@ export class SW25Item extends Item {
     // [2026-10-07] an evocation made by hand has no check class: Alchemist + Intelligence
     else if (itemData.type === "alchemytech") fill(findClassItem(itemData.actor, "alchemist")?.name, "int", "int");
     else if (itemData.type === "magicalsong") fill(findClassItem(itemData.actor, "bard")?.name, "mnd", "mnd");
+    else if (itemData.type === "ridingtrick") fill(findClassItem(itemData.actor, "rider")?.name, "mnd", "mnd");
     else if (itemData.type === "item") {
       if (sys.type == "herb") fill(a.herbskill, "dex", "dex");
       else if (sys.type == "potion") fill(a.potionskill, "int", "int");

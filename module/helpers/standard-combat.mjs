@@ -362,9 +362,7 @@ function applyTrackerSettings() {
 }
 
 function refreshSceneControls() {
-  if (ui.controls?.initialize) {
-    ui.controls.initialize();
-  }
+  ui.controls?.render({ reset: true });
 }
 
 function tearDownHudDom() {
@@ -1035,7 +1033,6 @@ export function registerStandardCombat() {
       name: CONTROL_TOOL_ID,
       title: L2("Показать/скрыть трекер Standard Combat", "Toggle Standard Combat HUD"),
       icon: "fas fa-swords",
-      button: true,
       toggle: true,
       active: hudVisible,
       onChange: (_event, active) => setHudVisible(active),

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2.4.1-ru.12.6
+- Character Creation Wizard: added **Custom Race (Homebrew)** builder (name, Soulscars, starting XP, Skill/Body/Mind base or 2d/2d/2d roll, A–F ability dice, searchable racial ability & language pool from world + compendiums, GM shortcut to Talent Constructor, and saving world-wide homebrew races for players).
+- Combat safety: automatically clean up orphaned `Combatant` entries (and linked tokens) when an Actor is deleted during combat, plus a workaround for Foundry v14 `Combat._onDeleteTokens` in scene-linked combats.
+- Single-button UX & MP spend: removed duplicate `.applyeffect` hand buttons on the new/compact sheet; `USE` / `Turn on`–`Turn off` consistently checks and spends MP (including Mana Save and Mako stones) and applies self-buffs without requiring a target.
+- Foundry v14 fixes: fixed `Steel Wings` and constructor toggles (`!featOf(item)` in `useTechnique`, valid `units: "seconds"` reset, round + out-of-combat `worldTime` expiry), `Beetleskin` duration parsing (`3r`/`18r`/`1h`), `Lethal Strike` + `nextRound` v14 `start` schema & `EmbeddedCollection` guard, and removed v14 deprecation warnings (`ui.controls.initialize()`, `renderChatMessage`, `roll.evaluate({ async: true })`).
+- Add-on module compatibility: added theme-friendly CSS token inheritance (`--sw-ink` / `--sw-ink-soft`) in `sw25-sheet-new.css` without `!important`, and exposed `game.sw25.names` (`classKey`, `sameClass`, etc.) and `game.sw25.chargen.registerRace(def)`.
+
 ## 2.4.1-ru.12.5
 - Standard Combat: integrated the Sword World Standard Combat HUD tracker (by NotAMonkeys, used with author's permission) — world toggle in the Combat Tracker for the GM, local hide/show button in scene token controls, draggable & horizontally resizable HUD with zoom controls, Foundry v14 `DialogV2` battlefield config, and RU/EN/JA localization.
 - Character wizard & starter compendiums: fixed `starterPack` in `starter.mjs` to respect non-Russian client languages (preferring active non-Russian module packs and matching-language `world.sw25-*` starter packs before falling back to `ru-*`).

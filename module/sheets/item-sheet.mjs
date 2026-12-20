@@ -619,7 +619,7 @@ export class SW25ItemSheet extends foundry.appv1.sheets.ItemSheet {
       isRoll = true;
       formula = getSword + "d6";
       roll = new Roll(formula);
-      await roll.evaluate({ async: true });
+      await roll.evaluate();
       tooltip = await roll.getTooltip();
       total = roll.total;
 

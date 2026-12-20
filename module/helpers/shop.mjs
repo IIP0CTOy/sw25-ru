@@ -59,7 +59,11 @@ export async function openShop() {
   const DialogV2 = foundry.applications?.api?.DialogV2;
   const { list, def } = buyers();
   if (!list.length) return ui.notifications.warn(L2("Нет персонажей, которыми вы владеете.", "You own no characters."));
-  const cart = [];   // {item, price, qty}
+  const GEAR = ["weapon", "armor", "accessory", "item"];
+  const SKIP_PACKS = new Set(["races", "ru-races", "sw25-races", "sw25-abyss", "classes", "ru-classes", "sw25-classes", "feats", "ru-combatabilities", "stunts", "ru-ridingtricks", "spells", "ru-spells", "techniques", "ru-enhancearts"]);
+  const cart = [];   // {item, price, qty, fixed}
+  const sellCart = []; // {item, price, qty, maxQty, fixed}
+  let mode = "buy";
   let buyerId = def?.id ?? list[0].id;
   const actor = () => game.actors.get(buyerId);
 
@@ -69,38 +73,91 @@ export async function openShop() {
       <select class="shop-buyer" style="flex:1">${list.map((a) => `<option value="${a.id}"${a.id === buyerId ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select>
       <b>${L2("Деньги", "Money")}: <span class="shop-money"></span> G</b>
     </div>
-    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px" title="${L2("Позор повышает цены Гильдии", "Disgrace raises the Guild's prices")}"><input type="checkbox" class="shop-guild" checked> ${L2("Покупка в Гильдии (наценка за позор)", "Buying at the Guild (disgrace surcharge)")}</label>
+    <div style="display:flex;gap:6px;margin-bottom:6px">
+      <button type="button" class="shop-mode active" data-mode="buy" style="flex:1"><i class="fa-solid fa-cart-shopping"></i> ${L2("Покупка", "Buy")}</button>
+      <button type="button" class="shop-mode" data-mode="sell" style="flex:1"><i class="fa-solid fa-sack-dollar"></i> ${L2("Продажа (50%)", "Sell (50%)")}</button>
+    </div>
+    <label class="shop-guild-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px" title="${L2("Позор повышает цены Гильдии", "Disgrace raises the Guild's prices")}"><input type="checkbox" class="shop-guild" checked> ${L2("Покупка в Гильдии (наценка за позор)", "Buying at the Guild (disgrace surcharge)")}</label>
+    <div class="shop-owned-list" style="display:none;max-height:220px;overflow:auto;border:1px solid #888;border-radius:6px;padding:4px 6px;margin-bottom:6px"></div>
     <div class="shop-drop" style="border:2px dashed #888;border-radius:6px;padding:14px;text-align:center;margin-bottom:6px">${L2("Перетащите сюда предметы — из каталога выше, списка предметов или листа", "Drag items here — from a catalog above, the Items directory or a sheet")}</div>
     <table style="width:100%"><thead><tr><th style="text-align:left">${L2("Предмет", "Item")}</th><th>${L2("Цена, G", "Price, G")}</th><th>${L2("Кол-во", "Qty")}</th><th>${L2("Сумма", "Sum")}</th><th></th></tr></thead><tbody class="shop-rows"></tbody></table>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><button type="button" class="shop-buy" style="width:auto"><i class="fa-solid fa-coins"></i> ${L2("Купить", "Buy")}</button><b>${L2("Итого", "Total")}: <span class="shop-total">0</span> G</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><button type="button" class="shop-buy" style="width:auto"><i class="fa-solid fa-coins"></i> <span class="shop-buy-lbl">${L2("Купить", "Buy")}</span></button><b>${L2("Итого", "Total")}: <span class="shop-total">0</span> G</b></div>
   </div>`;
 
   let root = null;
-  const base = () => cart.reduce((s, l) => s + l.price * l.qty, 0);
+  const activeCart = () => (mode === "sell" ? sellCart : cart);
+  const base = () => activeCart().reduce((s, l) => s + l.price * l.qty, 0);
   // disgrace: Guild prices go up unless the rank prevents it
   let guild = true;   // the surcharge / refusal is the Guild's; another merchant sells at the price
-  const factor = () => (guild ? priceFactor(actor()) : 1);
+  const factor = () => (mode === "buy" && guild ? priceFactor(actor()) : 1);
   const total = () => Math.ceil(base() * (factor() ?? 1));
+  const paintOwned = () => {
+    if (!root) return;
+    const box = root.querySelector(".shop-owned-list");
+    if (!box) return;
+    const a = actor();
+    const own = (a?.items ?? []).filter((i) => GEAR.includes(i.type) && !i.system?.equip && !i.flags?.sw25?.inGolem && !i.flags?.sw25?.enh && !i.flags?.sw25?.curse && !i.flags?.sw25?.golemPart);
+    box.innerHTML = own.length
+      ? own.map((i) => {
+          const qty = Number(i.system?.quantity) || 1;
+          const sp = Math.floor(parsePrice(i.system?.price) / 2);
+          return `<div class="shop-si" data-id="${esc(i.id)}" style="display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;gap:6px;align-items:center;cursor:pointer;padding:2px 0"><i class="fa-solid fa-hand-holding-dollar"></i><span>${esc(i.name)}</span><span style="opacity:.7">×${qty}</span><span style="text-align:right">${sp > 0 ? `${sp} G` : "— G"}</span></div>`;
+        }).join("")
+      : `<div style="text-align:center;opacity:.6;padding:6px">${L2("Нет неэкипированного снаряжения для продажи", "No unequipped gear to sell")}</div>`;
+  };
   const paint = () => {
     if (!root) return;
     const q = (sel) => root.querySelector(sel);
     q(".shop-money").textContent = Number(actor()?.system?.money) || 0;
-    q(".shop-rows").innerHTML = cart.length
-      ? cart.map((l, i) => { const r = checkEquipRequirement(l.item, actor()); return `<tr data-i="${i}"><td>${esc(l.item.name)}${r.ok ? "" : ` <i class="fa-solid fa-triangle-exclamation" style="color:#d2a94e" title="${esc(L2(`Не хватает силы: ${r.str} из ${r.req} — можно только держать`, `Not enough Strength: ${r.str} of ${r.req} — can only be held`))}"></i>`}</td>
+    const cur = activeCart();
+    q(".shop-rows").innerHTML = cur.length
+      ? cur.map((l, i) => { const r = mode === "buy" ? checkEquipRequirement(l.item, actor()) : { ok: true }; return `<tr data-i="${i}"><td>${esc(l.item.name)}${r.ok ? "" : ` <i class="fa-solid fa-triangle-exclamation" style="color:#d2a94e" title="${esc(L2(`Не хватает силы: ${r.str} из ${r.req} — можно только держать`, `Not enough Strength: ${r.str} of ${r.req} — can only be held`))}"></i>`}</td>
           <td style="text-align:center"><input data-f="price" type="number" min="0" value="${l.price}" style="width:70px"${l.fixed && !game.user.isGM ? " disabled" : ""}></td>
-          <td style="text-align:center"><input data-f="qty" type="number" min="1" value="${l.qty}" style="width:48px"></td>
+          <td style="text-align:center"><input data-f="qty" type="number" min="1"${l.maxQty ? ` max="${l.maxQty}"` : ""} value="${l.qty}" style="width:48px"></td>
           <td style="text-align:center">${l.price * l.qty}</td>
           <td><button type="button" data-del="${i}" style="width:auto" title="${L2("Убрать", "Remove")}"><i class="fa-solid fa-xmark"></i></button></td></tr>`; }).join("")
       : `<tr><td colspan="5" style="text-align:center;opacity:.6">${L2("Корзина пуста", "The cart is empty")}</td></tr>`;
-    const f = factor(), e = disgraceEffect(actor());
-    q(".shop-total").textContent = f === 1 ? total() : f == null ? "—" : `${total()} (${base()} ×${f})`;
+    const f = factor(), e = mode === "buy" ? disgraceEffect(actor()) : null;
+    q(".shop-total").textContent = mode === "sell" ? `+${total()}` : (f === 1 ? total() : f == null ? "—" : `${total()} (${base()} ×${f})`);
     q(".shop-total").title = e && !e.prevented ? L2("Позор: наценка Гильдии", "Disgrace: Guild surcharge") : "";
+    root.querySelectorAll(".shop-mode").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    const buyLbl = q(".shop-buy-lbl");
+    if (buyLbl) buyLbl.textContent = mode === "sell" ? L2("Продать", "Sell") : L2("Купить", "Buy");
+    const guildRow = q(".shop-guild-row");
+    if (guildRow) guildRow.style.display = mode === "buy" ? "flex" : "none";
+    const catsEl = q(".shop-cats"), listEl = q(".shop-world-list"), ownedEl = q(".shop-owned-list");
+    if (catsEl) catsEl.style.display = mode === "buy" ? "flex" : "none";
+    if (listEl && mode === "sell") listEl.style.display = "none";
+    if (ownedEl) {
+      ownedEl.style.display = mode === "sell" ? "" : "none";
+      if (mode === "sell") paintOwned();
+    }
+  };
+
+  const addSellItem = (item) => {
+    const a = actor();
+    if (!item || !a || item.actor?.id !== a.id) return ui.notifications.warn(L2("Можно продавать только вещи выбранного персонажа.", "You can only sell items owned by the selected character."));
+    if (!GEAR.includes(item.type)) return ui.notifications.warn(L2("Этот тип предмета нельзя продать.", "This item type cannot be sold."));
+    if (item.system?.equip) return ui.notifications.warn(L2("Сначала снимите экипированный предмет.", "Unequip the item before selling it."));
+    if (item.flags?.sw25?.inGolem) return ui.notifications.warn(L2("Предмет установлен в големе.", "This item is installed in a golem."));
+    const maxQty = Math.max(1, Number(item.system?.quantity) || 1);
+    const basePrice = parsePrice(item.system?.price);
+    const sellPrice = Math.floor(basePrice / 2);
+    const ex = sellCart.find((l) => l.item.id === item.id);
+    if (ex) {
+      if (ex.qty < maxQty) ex.qty += 1;
+      else ui.notifications.warn(L2(`У персонажа всего ${maxQty} шт.`, `The character only has ${maxQty}.`));
+    } else {
+      sellCart.push({ item, price: sellPrice, qty: 1, maxQty, fixed: basePrice > 0 });
+    }
+    paint();
   };
 
   const addItem = async (data) => {
     if (data?.type !== "Item") return ui.notifications.warn(L2("Можно перетаскивать только предметы.", "Only items can be dropped here."));
     const item = data.uuid ? await fromUuid(data.uuid) : null;
     if (!item) return;
+    if (mode === "sell") return addSellItem(item);
     const price = parsePrice(item.system?.price);
     if (!price) ui.notifications.warn(L2(`У «${item.name}» не указана цена — введите её в таблице.`, `“${item.name}” has no price — enter it in the table.`));
     const ex = cart.find((l) => l.item.uuid === item.uuid);
@@ -112,7 +169,42 @@ export async function openShop() {
   const buy = async () => {
     if (buying) return false;
     buying = true;
-    try { return await doBuy(); } finally { buying = false; }
+    try { return mode === "sell" ? await doSell() : await doBuy(); } finally { buying = false; }
+  };
+  const doSell = async () => {
+    const a = actor();
+    if (!a) return false;
+    if (!sellCart.length) { ui.notifications.warn(L2("Корзина продажи пуста.", "The sell cart is empty.")); return false; }
+    if (sellCart.some((l) => l.price <= 0)) { ui.notifications.warn(L2("Укажите цену продажи для всех предметов.", "Enter a sell price for all items.")); return false; }
+    for (const l of sellCart) {
+      const live = a.items.get(l.item.id);
+      const have = Number(live?.system?.quantity ?? 1);
+      if (!live || live.system?.equip || l.qty > have) {
+        ui.notifications.warn(L2(`Предмет «${l.item.name}» больше недоступен для продажи.`, `“${l.item.name}” is no longer available to sell.`));
+        return false;
+      }
+    }
+    const gain = sellCart.reduce((s, l) => s + l.price * l.qty, 0), gold = Number(a.system?.money) || 0;
+    const rows = sellCart.map((l) => `${esc(l.item.name)}${l.qty > 1 ? ` ×${l.qty}` : ""} — +${l.price * l.qty} G`).join("<br>");
+    for (const l of sellCart) {
+      const live = a.items.get(l.item.id);
+      if (!live) continue;
+      if ("quantity" in (live.system ?? {})) {
+        const curQ = Number(live.system.quantity) || 1;
+        if (curQ > l.qty) await live.update({ "system.quantity": curQ - l.qty });
+        else await live.delete();
+      } else {
+        await live.delete();
+      }
+    }
+    await a.update({ "system.money": gold + gain });
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: a }),
+      content: `<p><b>${esc(a.name)}</b> ${L2("продаёт", "sells")}:</p><p>${rows}</p><hr><p>${L2("Итого", "Total")}: <b>+${gain} G</b> (${gold} → ${gold + gain} G)</p>`,
+    });
+    sellCart.length = 0;
+    paint();
+    return true;
   };
   const doBuy = async () => {
     const a = actor();
@@ -160,18 +252,16 @@ export async function openShop() {
   };
   // [ru.12.1] catalogs: the item compendiums that hold gear open with one click (drag from them into the cart)
   (async () => {
-    const GEAR = ["weapon", "armor", "accessory", "item"];
     const STAT_FIELDS = ["system.power", "system.cvalue", "system.usage", "system.hit", "system.dmod", "system.pp", "system.dodge", "system.reqstr"];
     const cats = [];
     for (const p of game.packs) {
-      if (p.documentName !== "Item" || !p.visible) continue;
-      let idx; try { idx = await p.getIndex({ fields: ["flags.sw25.enh", "flags.sw25.curse"] }); } catch (e) { continue; }
-      if (idx.some((e) => GEAR.includes(e.type) && !e.flags?.sw25?.enh && !e.flags?.sw25?.curse)) cats.push(p);
+      if (p.documentName !== "Item" || !p.visible || SKIP_PACKS.has(p.metadata?.name)) continue;
+      let idx; try { idx = await p.getIndex({ fields: ["system.price", "flags.sw25.enh", "flags.sw25.curse"] }); } catch (e) { continue; }
+      if (idx.some((e) => GEAR.includes(e.type) && !e.flags?.sw25?.enh && !e.flags?.sw25?.curse && parsePrice(e.system?.price) > 0)) cats.push(p);
     }
     const lng = game.i18n.lang;
     const cyr = (p) => /[\u0400-\u04FF]/.test(p.title);
-    const mine = cats.filter((p) => (lng === "ru" ? cyr(p) : !cyr(p)));
-    const show = mine.length ? mine : cats;
+    const show = [...cats].sort((a, b) => Number(lng === "ru" ? cyr(b) : !cyr(b)) - Number(lng === "ru" ? cyr(a) : !cyr(a)));
     // [ru.12.2] the world's own gear (made with the item builder etc.) — the ones this user can see
     const world = game.items.filter((i) => GEAR.includes(i.type) && i.testUserPermission(game.user, "OBSERVER"));
     if ((!show.length && !world.length) || !root?.isConnected) return;
@@ -192,7 +282,7 @@ export async function openShop() {
       if (src === "world") return world.map((i) => ({ uuid: i.uuid, name: i.name, type: i.type, sys: i.system, price: i.system?.price, rank: i.system?.rank, g: path(i.folder) }));
       const p = game.packs.get(src);
       const idx = await p.getIndex({ fields: ["system.price", "system.rank", "folder", "flags.sw25.enh", "flags.sw25.curse", ...STAT_FIELDS] });
-      return [...idx].filter((e) => GEAR.includes(e.type) && !e.flags?.sw25?.enh && !e.flags?.sw25?.curse)   // upgrades / curses belong to the smithy
+      return [...idx].filter((e) => GEAR.includes(e.type) && !e.flags?.sw25?.enh && !e.flags?.sw25?.curse && parsePrice(e.system?.price) > 0)   // upgrades / curses / 0-price innate weapons belong elsewhere
         .map((e) => ({ uuid: e.uuid, name: e.name, type: e.type, sys: e.system, price: e.system?.price, rank: e.system?.rank, g: path(p.folders.get(e.folder)) }));
     };
     // [ru.12.2] the numbers that matter when choosing: weapon power / critical value / grip / Strength, armour Defense / Evasion
@@ -243,18 +333,24 @@ export async function openShop() {
   root.querySelector(".sw25-shop").addEventListener("dragover", (e) => e.preventDefault());
   root.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.classList.contains("shop-buyer")) { buyerId = t.value; return paint(); }
+    if (t.classList.contains("shop-buyer")) { buyerId = t.value; sellCart.length = 0; return paint(); }
     if (t.classList.contains("shop-guild")) { guild = t.checked; return paint(); }
     const tr = t.closest("tr[data-i]"); if (!tr || !t.dataset.f) return;
-    const l = cart[Number(tr.dataset.i)]; if (!l) return;
+    const cur = activeCart(), l = cur[Number(tr.dataset.i)]; if (!l) return;
     if (t.dataset.f === "price" && l.fixed && !game.user.isGM) return paint();
-    l[t.dataset.f] = Math.max(t.dataset.f === "qty" ? 1 : 0, parseInt(t.value, 10) || 0);
+    let v = Math.max(t.dataset.f === "qty" ? 1 : 0, parseInt(t.value, 10) || 0);
+    if (t.dataset.f === "qty" && l.maxQty) v = Math.min(l.maxQty, v);
+    l[t.dataset.f] = v;
     paint();
   });
   root.addEventListener("click", (e) => {
+    const mb = e.target.closest(".shop-mode");
+    if (mb) { mode = mb.dataset.mode; paint(); return; }
+    const si = e.target.closest(".shop-si");
+    if (si) { const it = actor()?.items?.get(si.dataset.id); if (it) addSellItem(it); return; }
     if (e.target.closest(".shop-buy")) { e.preventDefault(); buy(); return; }
     const b = e.target.closest("[data-del]"); if (!b) return;
-    cart.splice(Number(b.dataset.del), 1); paint();
+    activeCart().splice(Number(b.dataset.del), 1); paint();
   });
   paint();
 }

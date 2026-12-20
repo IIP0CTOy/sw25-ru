@@ -40,16 +40,30 @@ const norm = (s) => String(s ?? "").normalize("NFKC").toLowerCase().replace(/ё/
 const nameOf = (v) => (v && typeof v === "object" ? L2(v.ru ?? v.en ?? "", v.en ?? v.ru ?? "") : String(v ?? ""));
 const namesOf = (v) => (v && typeof v === "object" ? [v.ru, v.en, v.ja].filter(Boolean) : [String(v ?? "")].filter(Boolean));
 async function creationOptions() {
-  // [ru.12.2] compendium templates in the client's language only (a Russian client does not list English bestiary names)
   const cyr = (t) => /[\u0400-\u04FF]/.test(t);
   const ru = game.i18n.lang === "ru";
-  const list = (await creationTemplates())
-    .filter((t) => !String(t.uuid).startsWith("Compendium.") || cyr(t.name) === ru)
-    .map((t) => ({ ...t.spec, label: t.name, names: [t.name], uuid: t.uuid }));
-  const have = new Set(list.map((o) => norm(o.label)));
-  for (const c of (await extraData()).creations ?? []) {
+  const extra = (await extraData()).creations ?? [];
+  const aliasGroups = extra.map((c) => namesOf(c.name).map(norm).filter(Boolean));
+  const aliasesOf = (name) => {
+    const n = norm(name);
+    const g = aliasGroups.find((grp) => grp.includes(n));
+    return g ? g : [n];
+  };
+  const raw = await creationTemplates();
+  const preferred = raw.filter((t) => !String(t.uuid).startsWith("Compendium.") || cyr(t.name) === ru);
+  const fallback = raw.filter((t) => String(t.uuid).startsWith("Compendium.") && cyr(t.name) !== ru);
+  const list = [];
+  const have = new Set();
+  for (const t of [...preferred, ...fallback]) {
+    const al = aliasesOf(t.name);
+    if (al.some((a) => have.has(a))) continue;
+    for (const a of al) have.add(a);
+    list.push({ ...t.spec, label: t.name, names: [t.name], uuid: t.uuid });
+  }
+  for (const c of extra) {
     const names = namesOf(c.name);
     if (names.some((n) => have.has(norm(n)))) continue;
+    for (const n of names) have.add(norm(n));
     list.push({ ...c, label: nameOf(c.name), names, uuid: null });
   }
   const order = { golem: 0, undead: 1, familiar: 2 };

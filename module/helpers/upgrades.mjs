@@ -82,8 +82,13 @@ const curseMech = (it, c) => (it.type === "weapon" ? c?.weapon : c?.armor) ?? {}
 const priceAt = (spec, r) => (Array.isArray(spec?.price) ? N(spec.price[Math.min(r, spec.price.length - 1)]) : N(spec?.price));
 
 /* ---------------- +N price (world settings, else module data) ---------------- */
-let _magicPrices = null, _customPrices = null;
-async function loadMagicPrices() { const p = (await extraData()).prices ?? {}; _magicPrices = p.magic ?? null; _customPrices = p.custom ?? null; }
+let _magicPrices = null, _magic2Prices = null, _customPrices = null;
+async function loadMagicPrices() {
+  const p = (await extraData()).prices ?? {};
+  _magicPrices = p.magic ?? null;
+  _magic2Prices = p.magic2 ?? (p.magic ? [25000, 50000, 100000, 160000] : null);
+  _customPrices = p.custom ?? null;
+}
 /** Price of +N for this item, or null when the GM has not set it. */
 /** [ru.12] the GM's smithy price table (by rank B / A / S): { weapon1: [..], weapon2, armor1, armor2, custom } */
 const forgeTable = () => { try { return game.settings.get(game.system.id, "forgePrices") ?? {}; } catch (e) { return {}; } };
@@ -93,7 +98,9 @@ function plusPrice(it, n) {
   const key = `forge${kindOf(it) === "weapon" ? "Weapon" : "Armor"}${n}`;
   let v = fromTable(`${kindOf(it) === "weapon" ? "weapon" : "armor"}${n}`, it);
   if (!v) try { v = N(game.settings.get(game.system.id, key)); } catch (e) { /* not registered */ }
-  if (!v && n === 1 && _magicPrices) v = N(_magicPrices[Math.min(rankIx(it.system?.rank), _magicPrices.length - 1)]);
+  const isSS = String(it.system?.rank ?? "").toUpperCase() === "SS";
+  if (!v && n === 1 && _magicPrices && !isSS) v = N(_magicPrices[Math.min(rankIx(it.system?.rank), _magicPrices.length - 1)]);
+  if (!v && n === 2 && kindOf(it) === "weapon" && _magic2Prices) v = N(_magic2Prices[isSS ? 3 : Math.min(rankIx(it.system?.rank), 2)]);
   return v || null;
 }
 

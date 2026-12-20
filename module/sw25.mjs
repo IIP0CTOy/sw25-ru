@@ -728,6 +728,14 @@ Hooks.on("updateItem", (item, changes, options, userId) => {
  */
 async function restampPreCombatEffects(combat, actor, again = true) {
   if (!actor || !combat?.started) return;
+  const startObj = {
+    combat: combat.id,
+    combatant: combat.combatant?.id ?? null,
+    initiative: Number.isFinite(combat.combatant?.initiative) ? combat.combatant.initiative : null,
+    round: Math.max(0, Math.floor(Number(combat.round) || 0)),
+    turn: Math.max(0, Math.floor(Number(combat.turn) || 0)),
+    time: Math.floor(Number(game.time?.worldTime) || 0),
+  };
   const updates = [];
   for (const e of actor.effects) {
     const d = e._source?.duration ?? {};
@@ -735,7 +743,7 @@ async function restampPreCombatEffects(combat, actor, again = true) {
     const value = Number(d.value);
     if (!(value > 0) || (d.units && d.units !== "rounds")) continue;
     if (st.round === null || st.round === undefined) {
-      updates.push({ _id: e.id, start: { combat: combat.id, combatant: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn ?? 0, time: game.time.worldTime }, "duration.expired": false });
+      updates.push({ _id: e.id, start: startObj, "duration.expired": false });
     } else if (d.expired && (st.combat?.id ?? st.combat) === combat.id && combat.round - Number(st.round) < value) {
       updates.push({ _id: e.id, "duration.expired": false });
     }
@@ -746,17 +754,21 @@ async function restampPreCombatEffects(combat, actor, again = true) {
       if (!e.flags?.sw25?.featToggle || e.disabled) continue;
       const d = e._source?.duration ?? {}, st = e._source?.start ?? {};
       if (Number(d.value) > 0 && (st.round === null || st.round === undefined))
-        up.push({ _id: e.id, start: { combat: combat.id, combatant: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn ?? 0, time: game.time.worldTime }, "duration.expired": false });
+        up.push({ _id: e.id, start: startObj, "duration.expired": false });
     }
-    if (up.length) try { await it.updateEmbeddedDocuments("ActiveEffect", up); } catch (err) { console.error(`SW25 | toggle start on "${actor.name}":`, err); }
+    const validUp = up.filter((u) => it.effects.has(u._id));
+    if (validUp.length) try { await it.updateEmbeddedDocuments("ActiveEffect", validUp); } catch (err) { console.error(`SW25 | toggle start on "${actor.name}":`, err); }
   }
   try {
-    if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
+    const validUpdates = updates.filter((u) => actor.effects.has(u._id));
+    if (validUpdates.length) await actor.updateEmbeddedDocuments("ActiveEffect", validUpdates);
   } catch (err) {
     console.error(`SW25 | pre-combat effects of "${actor.name}":`, err);
   }
   // the core's own expiry pass may land after this hook: look once more when the turn change has settled
-  if (again) setTimeout(() => restampPreCombatEffects(combat, actor, false), 400);
+  if (again) setTimeout(() => {
+    if (combat?.started && game.combats?.has(combat.id)) restampPreCombatEffects(combat, actor, false);
+  }, 400);
 }
 // someone joins a fight that is already running
 Hooks.on("createCombatant", (combatant) => {
@@ -818,7 +830,14 @@ Hooks.on("updateCombat", async (combat, changes, options, userId) => {
       for (const it of combatActor.items) {
         const off = it.effects.filter((e) => e.flags?.sw25?.featToggle && !e.disabled && isExpired(e));
         if (off.length) {
-          try { await it.updateEmbeddedDocuments("ActiveEffect", off.map((e) => ({ _id: e.id, disabled: true, duration: { value: null, units: "", expired: false } }))); }
+          try {
+            await it.updateEmbeddedDocuments("ActiveEffect", off.map((e) => ({
+              _id: e.id,
+              disabled: true,
+              duration: { value: null, units: "seconds", expiry: null, expired: false },
+              start: null,
+            })));
+          }
           catch (err) { console.error(`SW25 | toggle expiry on "${combatActor.name}":`, err); }
         }
       }
@@ -949,6 +968,53 @@ Hooks.on("updateCombat", async (combat, changes, options, userId) => {
       );
 
       ChatMessage.create(chatData);
+    }
+  }
+});
+
+// SW25-RU: out-of-combat round-based expiry when Foundry worldTime advances (1 round = 10 seconds in SW2.5).
+Hooks.on("updateWorldTime", async (worldTime) => {
+  if (!game.user.isGM || game.user.id !== game.users.activeGM?.id) return;
+  if (game.combat?.started) return;
+  const now = Number(worldTime);
+  if (!Number.isFinite(now)) return;
+  const isTimeExpired = (effect) => {
+    const d = effect.duration ?? {};
+    const value = Number(d.value ?? d.rounds ?? 0);
+    if (!(value > 0) || (d.units && d.units !== "rounds")) return false;
+    const st = effect.start ?? {};
+    if (st.combat) return false;
+    const startTime = Number(st.time);
+    return Number.isFinite(startTime) && st.time !== null && (now - startTime) >= value * 10;
+  };
+  const actors = new Set(game.actors.contents);
+  for (const tok of canvas.tokens?.placeables ?? []) {
+    if (tok.actor) actors.add(tok.actor);
+  }
+  for (const actor of actors) {
+    if (!actor) continue;
+    for (const it of actor.items) {
+      const off = it.effects.filter((e) => e.flags?.sw25?.featToggle && !e.disabled && isTimeExpired(e));
+      if (off.length) {
+        try {
+          await it.updateEmbeddedDocuments("ActiveEffect", off.map((e) => ({
+            _id: e.id,
+            disabled: true,
+            duration: { value: null, units: "seconds", expiry: null, expired: false },
+            start: null,
+          })));
+        } catch (err) {
+          console.error(`SW25 | out-of-combat toggle expiry on "${actor.name}":`, err);
+        }
+      }
+    }
+    const expiredIds = actor.effects.filter(isTimeExpired).map((e) => e.id).filter((id) => actor.effects.has(id));
+    if (expiredIds.length) {
+      try {
+        await actor.deleteEmbeddedDocuments("ActiveEffect", expiredIds);
+      } catch (err) {
+        console.error(`SW25 | out-of-combat effect cleanup on "${actor.name}":`, err);
+      }
     }
   }
 });
@@ -1504,20 +1570,17 @@ Hooks.once("ready", async function () {
   // too, otherwise a player saw the undo buttons and other actors' HP after the GM's roll updated the card
   document.body.classList.toggle("sw25-is-gm", game.user.isGM);
   Hooks.on("renderChatMessageHTML", (chatMessage, element) => {
-    try {
-      filterViewerOnly($(element));
-    } catch (err) {
-      console.error("SW25 | viewer filter failed", err);
-    }
-  });
-
-  Hooks.on("renderChatMessage", (chatMessage, html, data) => {
+    const html = $(element);
     // the summary rows are drawn from the card's flags in this viewer's language (before the buttons are bound)
-    try { renderSummaryFromFlags(chatMessage, html?.[0] ?? html); } catch (err) { console.error("SW25 | summary render", err); }
+    try { renderSummaryFromFlags(chatMessage, element); } catch (err) { console.error("SW25 | summary render", err); }
     bindGrowthButtons(chatMessage, html);
     markContestButtons(chatMessage, html);
     import("./helpers/attackforms.mjs").then((m) => m.bindCounterButton(chatMessage, html)).catch((err) => console.error("SW25 | counter button", err));
-    filterViewerOnly(html);
+    try {
+      filterViewerOnly(html);
+    } catch (err) {
+      console.error("SW25 | viewer filter failed", err);
+    }
     if (chatMessage.flags?.sw25?.parentId && game.settings.get("sw25", "compactCards")) {
       html.addClass("sw25-child-hidden");
     }

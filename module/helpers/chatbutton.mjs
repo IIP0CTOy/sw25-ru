@@ -412,10 +412,13 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
       // [2026-10-07] «Точность» of a monster attack rolled from the item card: offer the
       // same Dodge contest as the sheet row does (the card used to be a dead end)
       const lineLabel = { buttoncheck1: label1, buttoncheck2: label2, buttoncheck3: label3 }[buttonType];
+      const rFlag = ["raceability", "ridingtrick"].includes(item.type) ? item.flags?.sw25?.resist : null;
       const cardResist =
         !opts.targets && target?.length && item.type === "monsterability" && isLabel(lineLabel, "MonHit")
           ? { name: game.i18n.localize("SW25.Resist.Check.Dodge"), key: "Dodge", result: "disappear" }
-          : null;
+          : !opts.targets && target?.length && rFlag?.key
+            ? { name: game.i18n.localize(`SW25.Resist.Check.${rFlag.key}`), key: rFlag.key, result: rFlag.result || "disappear" }
+            : null;
 
       chatData.flags = {
         sw25: {
@@ -2940,19 +2943,30 @@ export async function applyItemEffects(sourceActor, item, tokens, opts = {}) {
       system: { changes: [{ key: "system.attributes.turnend.hpregenmod", type: "add", value: -poison, phase: "initial" }] },
       flags: { sw25: { classFx: true } },
     });
+  const c = game.combat;
+  const nowTime = Math.floor(Number(game.time?.worldTime) || 0);
   const effects = tplData.map((src) => {
     const d = src;
     delete d._id;
     d.disabled = false;
     // «Сопротивление: сокращение» — a successful save leaves the effect for 1 round only
-    if (opts.shortened) d.duration = { ...(d.duration ?? {}), value: 1, units: "rounds" };
+    if (opts.shortened) d.duration = { ...(d.duration ?? {}), value: 1, units: "rounds", expiry: "turnStart", expired: false };
     d.origin = item.uuid;
     d.flags = {
       ...(d.flags ?? {}),
       sw25: { ...(d.flags?.sw25 ?? {}), sourceName: sourceActor.name, sourceId: `Actor.${sourceActor.id}` },
     };
-    if (game.combat?.started) {
-      d.duration = { ...(d.duration ?? {}), startRound: game.combat.round, startTurn: game.combat.turn, combat: game.combat.id };
+    if (Number(d.duration?.value) > 0 && (!d.duration?.units || d.duration.units === "rounds")) {
+      d.start = c?.started
+        ? {
+            combat: c.id,
+            combatant: c.combatant?.id ?? null,
+            initiative: Number.isFinite(c.combatant?.initiative) ? c.combatant.initiative : null,
+            round: Math.max(0, Math.floor(Number(c.round) || 0)),
+            turn: Math.max(0, Math.floor(Number(c.turn) || 0)),
+            time: nowTime,
+          }
+        : { combat: null, combatant: null, initiative: null, round: null, turn: null, time: nowTime };
     }
     return d;
   });

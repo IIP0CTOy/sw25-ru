@@ -18,7 +18,7 @@ import { GUIDE_JA, GUIDE_TITLE_JA } from "./guide-ja.mjs";
 
 const KINDS = {
   classes: { name: "sw25-classes", label: ["Классы", "Classes", "技能"], legacy: "ru-classes", en: "classes" },
-  checks: { name: "sw25-checks", label: ["Проверки умений", "Skill checks", "判定"], legacy: "ru-checks", en: null },
+  checks: { name: "sw25-checks", label: ["Проверки умений", "Skill checks", "判定"], legacy: "ru-checks", en: "checks" },
   races: { name: "sw25-races", label: ["Расовые способности", "Racial abilities", "種族特徴"], legacy: "ru-races", en: "races" },
   techniques: { name: "sw25-techniques", label: ["Техники Усилителя", "Enhancer techniques", "練技"], legacy: "ru-enhancearts", en: "techniques" },
   // the next three are filled only from module data (catalog.mjs extraData); the system has no such data
@@ -28,6 +28,7 @@ const KINDS = {
 };
 const FOLDER = "SW25 — Starter";
 const hasContent = (p) => !!p && (p.index?.size ?? 0) > 0;
+const maybeContent = (p) => !!p && (!p.indexed || (p.index?.size ?? 0) > 0);
 const packLangOf = (pack, k) => {
   const lab = String(pack?.metadata?.label ?? "").replace(/^SW25:\s*/, "");
   const i = k?.label?.indexOf(lab) ?? -1;
@@ -37,8 +38,25 @@ const sysPack = (k) => {
   if (!k?.legacy) return null;
   const p = game.packs.get(`${game.system.id}.${k.legacy}`);
   if (hasContent(p)) return p;
-  return game.packs.find((x) => x.documentName === "Item" && x.metadata?.name === k.legacy && hasContent(x)) ?? p ?? null;
+  return game.packs.find((x) => x.documentName === "Item" && x.metadata?.name === k.legacy && maybeContent(x)) ?? p ?? null;
 };
+
+/** Pre-load compendium indexes for starter/wizard kinds so `hasContent` sees unopened packs too. */
+export async function ensureStarterIndexes(kinds = ["classes", "checks", "races", "techniques"]) {
+  const names = new Set();
+  for (const kind of kinds) {
+    const k = KINDS[kind];
+    if (!k) continue;
+    if (k.en) names.add(k.en);
+    if (k.legacy) names.add(k.legacy);
+    if (k.name) names.add(k.name);
+  }
+  await Promise.all(
+    [...game.packs]
+      .filter((p) => p.documentName === "Item" && names.has(p.metadata?.name) && !p.indexed)
+      .map((p) => p.getIndex().catch(() => null))
+  );
+}
 
 /**
  * The compendium to read `kind` from ("classes" | "checks" | "races" | "techniques"):
@@ -52,21 +70,56 @@ export function starterPack(kind) {
   const sys = sysPack(k);
   const world = game.packs.get(`world.${k.name}`) ?? null;
   if (L === "ru") {
-    if (hasContent(sys) && !globalThis.SW25_STARTER_ONLY) return sys;
+    if (maybeContent(sys) && !globalThis.SW25_STARTER_ONLY) return sys;
     return world ?? sys ?? null;
   }
-  if (L === "ja" && hasContent(world) && packLangOf(world, k) === "ja") return world;
+  if (L === "ja" && maybeContent(world) && packLangOf(world, k) === "ja") return world;
   const enMod = k.en && !globalThis.SW25_STARTER_ONLY
     ? game.packs.find((x) =>
         x.documentName === "Item" &&
         x.metadata?.packageType === "module" &&
         x.metadata?.name === k.en &&
-        hasContent(x)
+        maybeContent(x)
       )
     : null;
-  if (hasContent(enMod)) return enMod;
-  if (hasContent(world) && packLangOf(world, k) !== "ru") return world;
-  return (hasContent(world) ? world : null) ?? sys ?? world ?? null;
+  if (maybeContent(enMod)) return enMod;
+  if (maybeContent(world) && packLangOf(world, k) !== "ru") return world;
+  return (maybeContent(world) ? world : null) ?? sys ?? world ?? null;
+}
+/** All active Item compendiums matching `kind` in the client's language (fallback to any only if none match). */
+export function allStarterPacks(kind) {
+  const k = KINDS[kind];
+  if (!k) return [];
+  const L = uiLang();
+  const primary = starterPack(kind);
+  const out = primary ? [primary] : [];
+  const seen = new Set(out.map((p) => p.collection));
+  if (!globalThis.SW25_STARTER_ONLY) {
+    const isRuPack = (p) =>
+      p.metadata?.name === k.legacy ||
+      (p.metadata?.packageType === "world" && packLangOf(p, k) === "ru");
+    const wantSameLang = (p) => {
+      if (L === "ru") return isRuPack(p) || (p.metadata?.name === k.name && packLangOf(p, k) !== "en" && packLangOf(p, k) !== "ja");
+      return !isRuPack(p) && (p.metadata?.name === k.en || (p.metadata?.name === k.name && packLangOf(p, k) !== "ru"));
+    };
+    for (const p of game.packs) {
+      if (p.documentName !== "Item" || seen.has(p.collection) || !maybeContent(p)) continue;
+      if (wantSameLang(p)) {
+        seen.add(p.collection);
+        out.push(p);
+      }
+    }
+    if (!out.length) {
+      for (const p of game.packs) {
+        if (p.documentName !== "Item" || seen.has(p.collection) || !maybeContent(p)) continue;
+        if (p.metadata?.name === k.en || p.metadata?.name === k.legacy || p.metadata?.name === k.name) {
+          seen.add(p.collection);
+          out.push(p);
+        }
+      }
+    }
+  }
+  return out;
 }
 /** True when every kind already has a compendium with something in it. */
 export const starterReady = () => Object.keys(KINDS).filter((k) => KINDS[k].legacy).every((k) => hasContent(starterPack(k)));
@@ -253,6 +306,7 @@ export function registerStarter() {
   // a fresh world without content packs: the active GM gets the starter set once, in their own language
   Hooks.once("ready", async () => {
     try {
+      await ensureStarterIndexes();
       if (!game.user.isGM || game.user.id !== game.users.activeGM?.id) return;
       // the guide is added once to every world, old ones included
       if (!game.settings.get(game.system.id, "guideOffered")) {

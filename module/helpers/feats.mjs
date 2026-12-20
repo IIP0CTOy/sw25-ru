@@ -614,6 +614,24 @@ async function renderChips(app, html) {
   }
 }
 
+function combatStartInfo(includeOutOfCombat = false) {
+  const c = game.combat;
+  const time = Math.floor(Number(game.time?.worldTime) || 0);
+  if (c?.started) {
+    return {
+      combat: c.id,
+      combatant: c.combatant?.id ?? null,
+      initiative: Number.isFinite(c.combatant?.initiative) ? c.combatant.initiative : null,
+      round: Math.max(0, Math.floor(Number(c.round) || 0)),
+      turn: Math.max(0, Math.floor(Number(c.turn) || 0)),
+      time,
+    };
+  }
+  return includeOutOfCombat
+    ? { combat: null, combatant: null, initiative: null, round: null, turn: null, time }
+    : null;
+}
+
 /** An Active Effect on the actor for 1 round (risk, or a «1 round» declared talent). */
 async function roundEffect(actor, item, rules, weapon, risk) {
   const changes = [];
@@ -623,9 +641,16 @@ async function roundEffect(actor, item, rules, weapon, risk) {
     if (v) changes.push({ key: STAT[r.s][1], type: "add", value: String(v), phase: "initial" });
   }
   if (!changes.length) return;
-  const duration = { value: 1, units: "rounds", ...(game.combat?.started ? { startRound: game.combat.round, startTurn: game.combat.turn, combat: game.combat.id } : {}) };
+  const duration = { value: 1, units: "rounds", expiry: "turnStart", expired: false };
+  const start = combatStartInfo(true);
   await actor.createEmbeddedDocuments("ActiveEffect", [{
-    name: risk ? L2(`Риск: ${item.name}`, `Risk: ${item.name}`) : item.name, img: item.img, transfer: false, disabled: false, duration, changes,
+    name: risk ? L2(`Риск: ${item.name}`, `Risk: ${item.name}`) : item.name,
+    img: item.img,
+    transfer: false,
+    disabled: false,
+    duration,
+    start,
+    system: { changes },
     flags: { sw25: { classFx: true, featRound: true } },
   }]);
 }
@@ -692,18 +717,22 @@ export async function useFeat(actor, item) {
     return true;
   }
   if (f.kind === "race" && f.how === "toggle") {
+    const stray = actor.effects.filter((e) => e.origin === item.uuid && e.flags?.sw25?.techFx).map((e) => e.id);
+    if (stray.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stray);
     const fx = item.effects.filter((e) => e.flags?.sw25?.featToggle);
     const on = fx.some((e) => !e.disabled && !e.flags?.sw25?.growthOf);
     if (!on && !(await payMp(actor, f.mpc, item.name))) return null;
     const upd = fx.map((e) => {
       const d = { _id: e.id, disabled: on };
       if (!on && f.limit === "rounds") {
-        d.duration = { value: Math.max(1, N(f.limitN, 1)), units: "rounds", expired: false };
+        d.duration = { value: Math.max(1, N(f.limitN, 1)), units: "rounds", expiry: "turnStart", expired: false };
         // v14 counts rounds from `start`; a toggle switched on again needs a fresh one
-        const c = game.combat;
-        d.start = c?.started ? { combat: c.id, combatant: c.combatant?.id ?? null, round: c.round, turn: c.turn ?? 0, time: game.time.worldTime } : { combat: null, combatant: null, round: null, turn: null, time: game.time.worldTime };
+        d.start = combatStartInfo(true);
       }
-      if (on) d.duration = { value: null, units: "", expired: false };
+      if (on) {
+        d.duration = { value: null, units: "seconds", expiry: null, expired: false };
+        d.start = null;
+      }
       return d;
     });
     if (upd.length) await item.updateEmbeddedDocuments("ActiveEffect", upd);
@@ -1055,7 +1084,7 @@ function pickOptions(kind) {
 }
 const pickedArg = (f) => (f.pick === "wcat" ? f.wArg : f.pick === "acat" ? f.aArg : f.school);
 function pickEffects(f, name, img) {
-  const fx = (changes, extra = {}) => [{ name, img, transfer: true, disabled: false, changes, flags: { sw25: { featFx: true, ...extra } } }];
+  const fx = (changes, extra = {}) => [{ name, img, transfer: true, disabled: false, system: { changes }, flags: { sw25: { featFx: true, ...extra } } }];
   if (f.pick === "acat") {
     const ch = changesOf(f.rules, { kind: "feat" });
     return ch.length ? fx(ch, { featArmor: f.aArg }) : [];
