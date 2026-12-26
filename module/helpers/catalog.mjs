@@ -32,15 +32,34 @@ export async function extraData() {
   return _extra;
 }
 
-/** All items with flags.sw25[flag]: world items first, then Item compendiums (index only). [{ uuid, name, img, price, spec }] */
+/** All items with flags.sw25[flag]: world items first, then active module data, then Item compendiums. [{ uuid, name, img, price, spec }] */
 export async function flaggedItems(flag) {
   const out = [], seen = new Set();
+  const sigOf = (name, spec) => {
+    if (!spec) return "";
+    if (flag === "enh" && spec.key) return `enh:${spec.key}:${(spec.kinds ?? []).join(",")}`;
+    if (flag === "curse" && spec.code != null) return `curse:${spec.code}`;
+    return `${name}|${JSON.stringify(spec)}`;
+  };
   const push = (uuid, name, img, price, spec) => {
-    const key = `${name}|${JSON.stringify(spec)}`;
-    if (!spec || seen.has(key)) return;
+    if (!spec) return;
+    const key = sigOf(name, spec);
+    if (seen.has(key)) return;
     seen.add(key); out.push({ uuid, name, img, price, spec });
   };
   for (const i of game.items) push(i.uuid, i.name, i.img, i.system?.price, i.flags?.sw25?.[flag]);
+  if (flag === "enh" || flag === "curse") {
+    const ext = (await extraData()).abyss;
+    const lng = game.i18n?.lang ?? "en";
+    if (Array.isArray(ext)) {
+      for (const x of ext) {
+        const sp = x?.flags?.sw25?.[flag];
+        if (!sp) continue;
+        const nm = x.name && typeof x.name === "object" ? (x.name[lng] ?? x.name.en ?? x.name.ru ?? "") : String(x.name ?? "");
+        push(null, nm, x.img ?? "", x.system?.price ?? "", sp);
+      }
+    }
+  }
   for (const p of game.packs) {
     if (p.documentName !== "Item" || !p.visible) continue;
     let idx;

@@ -52,6 +52,8 @@ import { periodicEffectDamage, bindBullet } from "./helpers/spellcast.mjs";
 import { registerSocketHandler } from "./helpers/socket.mjs";
 import { registerItemPiles } from "./helpers/itempiles.mjs";
 import { registerStandardCombat } from "./helpers/standard-combat.mjs";
+import { registerSkillChecks } from "./helpers/skillchecks.mjs";
+import { registerThemes } from "./helpers/themes.mjs";
 
 // Export variable.
 export const rpt = {};
@@ -530,15 +532,21 @@ Hooks.once("init", function () {
   // Register sheet application classes
   foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
   foundry.documents.collections.Actors.registerSheet("sw25", SW25ActorSheet, {
+    types: ["npc", "monster"],
     makeDefault: true,
     label: "SW25.SheetLabels.Actor",
   });
-  // [UI redesign] the new character sheet; the classic sheet above stays available
-  // from the sheet window's "Sheet" button (and stays the default for monsters / NPCs).
+  foundry.documents.collections.Actors.registerSheet("sw25", SW25ActorSheet, {
+    types: ["character"],
+    makeDefault: false,
+    label: "SW25.SheetLabels.Actor",
+  });
+  // [UI redesign] the new character sheet is the default for player characters;
+  // the classic sheet stays selectable per character via the "Sheet" button.
   foundry.documents.collections.Actors.registerSheet("sw25", SW25CharacterSheetNew, {
     types: ["character"],
-    makeDefault: true, // [ru.11.1] the new sheet is the default for characters; the classic one stays selectable
-    label: "SW25.SheetLabels.ActorNew", // a lang key: at init the client language is not known yet
+    makeDefault: true,
+    label: "SW25.SheetLabels.ActorNew",
   });
   // [ru.12.1] the same sheet with a compact header (small screens): picked per character with the «Sheet» button
   foundry.documents.collections.Actors.registerSheet("sw25", SW25CharacterSheetCompact, {
@@ -616,6 +624,8 @@ Hooks.once("setup", () => {
   registerEquipRequirement(); // minimum Strength to equip, GM may override
   registerCardButton(); // [Round 87] «+» in the material card table
   registerStandardCombat(); // Standard Combat position tracker (GM toggle in Combat Tracker)
+  registerSkillChecks(); // Built-in SW2.5 Skill Checks on Check & Battle tabs
+  registerThemes(); // Built-in per-character colour themes
   readSystemSettings();
 });
 
@@ -677,6 +687,29 @@ Hooks.once("ready", async () => {
     const isActiveGM =
       game.user.isGM && game.user.id === game.users.activeGM?.id;
     if (!isActiveGM) return;
+
+    // Ensure existing worlds created before SW25CharacterSheetNew became default switch character Default Sheet once
+    try {
+      if (!game.settings.settings.has("sw25.newSheetDefaultPinned")) {
+        game.settings.register("sw25", "newSheetDefaultPinned", { scope: "world", config: false, type: Boolean, default: false });
+      }
+      if (!game.settings.get("sw25", "newSheetDefaultPinned")) {
+        const sc = foundry.utils.deepClone(game.settings.get("core", "sheetClasses") ?? {});
+        sc.Actor ??= {};
+        if (!sc.Actor.character || sc.Actor.character === "sw25.SW25ActorSheet") {
+          sc.Actor.character = "sw25.SW25CharacterSheetNew";
+          await game.settings.set("core", "sheetClasses", sc);
+          const charCfg = CONFIG.Actor?.sheetClasses?.character ?? {};
+          for (const [id, cfg] of Object.entries(charCfg)) cfg.default = id === "sw25.SW25CharacterSheetNew";
+          for (const a of game.actors.filter((x) => x.type === "character" && !x.getFlag("core", "sheetClass"))) {
+            a._onSheetChange?.({ sheetOpen: Boolean(a.sheet?.rendered) });
+          }
+        }
+        await game.settings.set("sw25", "newSheetDefaultPinned", true);
+      }
+    } catch (err) {
+      console.error("SW25 | pin SW25CharacterSheetNew default:", err);
+    }
 
     const currentVersion = game.system.version;
     const storedVersion = game.settings.get("sw25", "systemMigrationVersion");

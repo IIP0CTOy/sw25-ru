@@ -142,9 +142,14 @@ export class SW25Item extends Item {
     return super.migrateData(source);
   }
 
+  get isEquipped() {
+    return Boolean(this.system?.equip);
+  }
+
   prepareDerivedData() {
     const itemData = this;
     const systemData = itemData.system;
+    if ("equip" in systemData) systemData.equipped = Boolean(systemData.equip);
     const flags = itemData.flags || {};
     // [ru.12.1] a just-created actor is not in game.actors yet during its first preparation: use the owner itself
     const actor = itemData.actor ? (game.actors.get(itemData.actor._id) ?? itemData.actor) : null;
@@ -2875,10 +2880,26 @@ export class SW25Item extends Item {
       chatData.flags = {
         sw25: {
           itemid: item._id,
+          itemUuid: item.uuid,
+          itemType: item.type,
+          kind: "card",
         },
       };
 
-      ChatMessage.create(chatData);
+      const cardMsg = await ChatMessage.create(chatData);
+      if (cardMsg) {
+        Hooks.callAll("sw25.rollItem", {
+          actor,
+          item,
+          token: actor?.getActiveTokens?.()?.[0] ?? null,
+          targets: Array.from(targetTokens ?? game.user.targets ?? []),
+          kind: "card",
+          roll: null,
+          message: cardMsg,
+          critical: false,
+          fumble: false,
+        });
+      }
     }
 
     if (
@@ -2972,6 +2993,12 @@ export class SW25Item extends Item {
 
       chatData.flags = {
         sw25: {
+          itemid: item._id,
+          itemUuid: item.uuid,
+          itemType: item.type,
+          kind: "check",
+          critical: chatCritical,
+          fumble: chatFumble,
           total: chatTotal,
           orgtotal: chatTotal,
           formula: roll.formula,
@@ -3005,6 +3032,17 @@ export class SW25Item extends Item {
       let chatMessageId;
       await ChatMessage.create(chatData).then((chatMessage) => {
         chatMessageId = chatMessage.id;
+        Hooks.callAll("sw25.rollItem", {
+          actor,
+          item,
+          token: actor?.getActiveTokens?.()?.[0] ?? null,
+          targets: Array.from(targetTokens ?? game.user.targets ?? []),
+          kind: "check",
+          roll,
+          message: chatMessage,
+          critical: Boolean(chatCritical),
+          fumble: Boolean(chatFumble),
+        });
       });
 
       return { roll, chatMessageId };
@@ -3114,6 +3152,10 @@ export class SW25Item extends Item {
 
       chatData.flags = {
         sw25: {
+          itemid: item._id,
+          itemUuid: item.uuid,
+          itemType: item.type,
+          kind: "power",
           formula: chatFormula,
           tooltip: await roll.fakeResult.getTooltip(),
           power: chatPower,
@@ -3173,6 +3215,17 @@ export class SW25Item extends Item {
       let chatMessageId;
       await ChatMessage.create(chatData).then((chatMessage) => {
         chatMessageId = chatMessage.id;
+        Hooks.callAll("sw25.rollItem", {
+          actor,
+          item,
+          token: actor?.getActiveTokens?.()?.[0] ?? null,
+          targets: Array.from(targetTokens ?? game.user.targets ?? []),
+          kind: "power",
+          roll: roll.fakeResult ?? null,
+          message: chatMessage,
+          critical: Boolean(chatExtraRoll),
+          fumble: Boolean(chatFumble),
+        });
       });
 
       return { roll, chatMessageId };

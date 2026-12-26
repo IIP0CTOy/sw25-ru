@@ -437,7 +437,13 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
           targetName: targetName,
           dohalf: false,
           orgtotal: chatTotal,
-          ...(cardResist ? { resist: cardResist, kind: "check", itemid: item.id, formula: chatFormula } : {}),
+          itemid: item.id,
+          itemUuid: item.uuid,
+          itemType: item.type,
+          kind: "check",
+          critical: chatCritical,
+          fumble: chatFumble,
+          ...(cardResist ? { resist: cardResist, formula: chatFormula } : {}),
         },
       };
 
@@ -458,8 +464,19 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
       );
 
       let chatMessageId;
-      await ChatMessage.create(chatData).then((chatMessage) => {
-        chatMessageId = chatMessage.id;
+      await ChatMessage.create(chatData).then((createdMsg) => {
+        chatMessageId = createdMsg.id;
+        Hooks.callAll("sw25.rollItem", {
+          actor,
+          item,
+          token: actor?.getActiveTokens?.()?.[0] ?? null,
+          targets: Array.from(targetTokens ?? game.user.targets ?? []),
+          kind: "check",
+          roll,
+          message: createdMsg,
+          critical: Boolean(chatCritical),
+          fumble: Boolean(chatFumble),
+        });
       });
 
       return { roll, chatMessageId };
@@ -598,6 +615,10 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
           powertype: powertype,
           target,
           targetName: targetName,
+          itemid: item.id,
+          itemUuid: item.uuid,
+          itemType: item.type,
+          kind: "power",
         },
       };
 
@@ -627,8 +648,19 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
       );
 
       let chatMessageId;
-      await ChatMessage.create(chatData).then((chatMessage) => {
-        chatMessageId = chatMessage.id;
+      await ChatMessage.create(chatData).then((createdMsg) => {
+        chatMessageId = createdMsg.id;
+        Hooks.callAll("sw25.rollItem", {
+          actor,
+          item,
+          token: actor?.getActiveTokens?.()?.[0] ?? null,
+          targets: Array.from(targetTokens ?? game.user.targets ?? []),
+          kind: "power",
+          roll: roll.fakeResult ?? null,
+          message: createdMsg,
+          critical: Boolean(chatExtraRoll),
+          fumble: Boolean(chatFumble),
+        });
       });
       // ammunition lost only on a critical hit: no critical on the damage roll — it goes back
       if (chatExtraRoll == null && chatMessage?.flags?.sw25?.ammo?.recover === "nocrit") refundShot(chatMessage, "nocrit").catch((e) => console.error("SW25 | ammo", e));
@@ -1722,7 +1754,20 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
       );
       if (guardNote) chatData.content += `<p class="sw25-guard"><i class="fa-solid fa-shield-halved"></i> ${Handlebars.escapeExpression(guardNote)}</p>`;
 
-      await ChatMessage.create(chatData); // awaited: keeps the summary parent context
+      const applyMsg = await ChatMessage.create(chatData); // awaited: keeps the summary parent context
+      if (applyMsg) {
+        Hooks.callAll("sw25.applyDamage", {
+          actor,
+          item: item ?? null,
+          targetToken,
+          targetActor,
+          type: buttonType,
+          amount: differenceValue,
+          before: beforeValue,
+          after: afterValue,
+          message: applyMsg,
+        });
+      }
     }
   }
 
@@ -2534,9 +2579,24 @@ async function _chatButton(chatMessage, buttonType, opts = {}) {
       ChatMessage.applyRollMode(chatData, rollMode);
       delete chatData.rollMode;
       const contestMsg = await ChatMessage.create(chatData);
+      const af = chatMessage.flags?.sw25;
+      if (outcome && contestMsg) {
+        const atkActor = ChatMessage.getSpeakerActor(chatMessage.speaker);
+        const atkItem = af?.itemid ? atkActor?.items?.get?.(af.itemid) ?? null : null;
+        Hooks.callAll("sw25.contestResolved", {
+          attacker: atkActor ?? null,
+          defender: selectActor ?? null,
+          defenderToken: canvas?.tokens?.get?.(token?.id) ?? token ?? null,
+          item: atkItem,
+          hit: !outcome.flags.defenderWins,
+          defenderWins: Boolean(outcome.flags.defenderWins),
+          outcome: outcome.flags,
+          attackMessage: chatMessage,
+          message: contestMsg,
+        });
+      }
       // [Round 66] one-click spells: effect templates land on the target
       // when the save failed (or when a successful save only shortens it)
-      const af = chatMessage.flags?.sw25;
       if (outcome && af?.spellcast && (!outcome.flags.defenderWins || af.resist?.result === "shortening")) {
         const srcActor = ChatMessage.getSpeakerActor(chatMessage.speaker);
         const srcItem = srcActor?.items.get(af.itemid);

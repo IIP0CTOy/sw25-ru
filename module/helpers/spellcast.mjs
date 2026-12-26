@@ -324,6 +324,8 @@ async function castSpellInner(actor, item, opts = {}) {
         targetName,
         resist: resistData,
         itemid: item.id,
+        itemUuid: item.uuid,
+        itemType: item.type,
         choice,
         critical,
         fumble,
@@ -339,7 +341,20 @@ async function castSpellInner(actor, item, opts = {}) {
   };
   ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
   const msg = await ChatMessage.create(chatData);
-  if (msg) await sm?.commit?.();
+  if (msg) {
+    await sm?.commit?.();
+    Hooks.callAll("sw25.rollItem", {
+      actor,
+      item,
+      token: actor?.getActiveTokens?.()?.[0] ?? null,
+      targets: targetIds.map((id) => canvas?.tokens?.get?.(id)).filter(Boolean),
+      kind: "spell",
+      roll,
+      message: msg,
+      critical: Boolean(critical),
+      fumble: Boolean(fumble),
+    });
+  }
 
   if (fumble || !msg) return msg;
   // [ru.11.1] a bullet waits on the caster for the next gun attack (one bullet at a time)
@@ -732,11 +747,24 @@ export async function castMonsterAbility(actor, item) {
     flags: { sw25: {
       kind: "check", spellcast: true, autoDamage: true, total: roll.total, orgtotal: roll.total, formula: roll.formula,
       tooltip: await roll.getTooltip(), apply: "-", target: targets.map((t) => t.id), targetName, resist: resistData,
-      itemid: item.id, critical, fumble,
+      itemid: item.id, itemUuid: item.uuid, itemType: item.type, critical, fumble,
     } },
   };
   ChatMessage.applyRollMode(chatData, game.settings.get("core", "rollMode"));
   const msg = await ChatMessage.create(chatData);
+  if (msg) {
+    Hooks.callAll("sw25.rollItem", {
+      actor,
+      item,
+      token: actor?.getActiveTokens?.()?.[0] ?? null,
+      targets: Array.from(targets ?? []),
+      kind: "spell",
+      roll,
+      message: msg,
+      critical: Boolean(critical),
+      fumble: Boolean(fumble),
+    });
+  }
   if (fumble || !msg || contested) return msg; // contested: the save triggers damage + effects (createChatMessage hook)
   await applyItemEffects(actor, item, targets);
   for (const tok of targets) await rollAndApplyDamage(msg, tok, "full");

@@ -234,17 +234,25 @@ export class SW25Actor extends Actor {
         Number(systemData.efallacmod);
     }
 
-    //Calculate HP & MP & Move
+    //Calculate HP & MP & Move (including Personal/Dedicated Accessory +2 Max HP or +2 Max MP, non-stacking per CR II p.113)
+    const hpDedicated = this.items.some(
+      (i) => i.type === "accessory" && i.system.equip === true && i.system.dedicated === true && i.system.deffect === "hp"
+    );
+    const mpDedicated = this.items.some(
+      (i) => i.type === "accessory" && i.system.equip === true && i.system.dedicated === true && i.system.deffect === "mp"
+    );
     systemData.hp.max =
       Number(systemData.abilities.vit.value) +
       Number(systemData.attributes.advlevel.value) * 3 +
       Number(systemData.hp.hpmod) +
-      Number(systemData.hp.efhpmod);
+      Number(systemData.hp.efhpmod) +
+      (hpDedicated ? 2 : 0);
     systemData.mp.max =
       Number(systemData.abilities.mnd.value) +
       Number(systemData.attributes.mglevel.value) * 3 +
       Number(systemData.mp.mpmod) +
-      Number(systemData.mp.efmpmod);
+      Number(systemData.mp.efmpmod) +
+      (mpDedicated ? 2 : 0);
     systemData.attributes.move.limited = 3;
     systemData.armorDedicated = this.items.some(item =>
       item.type === "armor" &&

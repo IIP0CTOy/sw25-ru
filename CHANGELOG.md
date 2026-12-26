@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2.4.1-ru.12.7
+- Shop redesign & features: rebuilt the Shop window into a 2-column Steel & Brass split-counter synced with the buyer's character sheet theme, auto-opened gear catalog with item icons, `B / A / S / SS` rank chips, `Fits Str & G` filter, item preview button, live `Before -> After` purse balance, inline stat picker (`DEX..SPI`) for ability-enhancing rings & bracelets (+1/+2 passive & 1-click Shatter button on character sheets), and sell protection for upgraded / cursed gear.
+- Smithy engine upgrades: expanded the GM Smithy price setup to 4 rank tiers (`B / A / S / SS`), added Reputation-cost support (honoring Adventurer Rank free thresholds), rank-dependent stat deltas (`fSS`), metallic-only armor filtering (`metalOnly`), Personal / Dedicated Equipment toggle (including +2 Max HP / +2 Max MP calculation on dedicated accessories), and check-package / spellcasting enhancement modifiers.
+- Built-in Skill Checks: integrated the Skill Checks & Check Packages section on the `Check` and `Battle` tabs (adapted from `sw25-skill-checks` by Minhi98, integrated with author's permission), with automatic class detection across RU/EN/JA/KO.
+- Built-in Character Sheet Themes & default sheet fix: integrated 10 colour presets + custom pickers (adapted from `sw25-character-themes` by NotAMonkey, integrated with author's permission) via the sheet header, Foundry v14 `Sheet Configuration`, and `Description` tab; ensured `SW25 — new sheet` is the default sheet for player characters in new and existing worlds.
+- Animation & Sprite module API: added `item.system.equipped` (derived alias of `item.system.equip`) and `item.isEquipped`, standardized `flags.sw25` (`itemid`, `itemUuid`, `itemType`, `kind`) across all item roll cards, and added `sw25.rollItem`, `sw25.contestResolved`, and `sw25.applyDamage` hooks.
+
 ## 2.4.1-ru.12.6
 - Character Creation Wizard: added **Custom Race (Homebrew)** builder (name, Soulscars, starting XP, Skill/Body/Mind base or 2d/2d/2d roll, A–F ability dice, searchable racial ability & language pool from world + compendiums, GM shortcut to Talent Constructor, and saving world-wide homebrew races for players).
 - Combat safety: automatically clean up orphaned `Combatant` entries (and linked tokens) when an Actor is deleted during combat, plus a workaround for Foundry v14 `Combat._onDeleteTokens` in scene-linked combats.
